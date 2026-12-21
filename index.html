@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>J.A.R.V.I.S. Control</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+  <script src="/workflow.js" defer></script>
+  <script defer src="/ff.js"></script>
+  <script defer src="/chrome-panel.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#overview" aria-label="J.A.R.V.I.S. Control">
+      <span class="mark" aria-hidden="true"></span><span>J.A.R.V.I.S.<small>CONTROL ROOM</small></span>
+    </a>
+    <nav aria-label="Разделы панели">
+      <a href="#overview" aria-current="page"><span aria-hidden="true">⌘</span> Общая схема</a>
+      <a href="#runs"><span aria-hidden="true">⇄</span> Журнал сессий</a>
+      <a href="#deck"><span aria-hidden="true">▤</span> Пульт и устройства</a>
+      <a href="#efficiency"><span aria-hidden="true">◈</span> Аудит и настройки</a>
+      <a href="#agents"><span aria-hidden="true">◎</span> Роли агентов</a>
+    </nav>
+    <div class="sidebar-footer">
+      <span class="dot" id="server-dot"></span>
+      <span id="connection">Подключение…</span>
+    </div>
+  </aside>
+
+  <main>
+    <header class="top" id="overview">
+      <div>
+        <div class="eyebrow">J.A.R.V.I.S. · ЦЕНТР УПРАВЛЕНИЯ</div>
+        <h1>Диспетчерская</h1>
+        <p>Архитектура системы, журнал ИИ-сессий, аудит качества и пульт управления устройствами.</p>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="primary" id="open-cmdk" title="Быстрые команды (⌘K)">⌘K Команды</button>
+        <button type="button" class="secondary" id="copy-handoff" title="Собрать бриф текущей сессии для ChatGPT / Gemini / Claude и обновить LATEST.md">📋 В другой ИИ</button>
+        <button type="button" class="secondary" id="toggle-notify" aria-pressed="true" title="Нативные уведомления macOS при сбоях и P1">🔔 Уведомления</button>
+      </div>
+    </header>
+
+    <div class="error" id="notice" role="status" hidden></div>
+
+    <section class="metrics" aria-label="Ключевые показатели">
+      <article class="kpi-health">
+        <span>Здоровье системы</span>
+        <strong id="kpi-health">—</strong>
+        <small id="kpi-health-note">Оценка качества прогонов</small>
+      </article>
+      <article class="kpi-sessions">
+        <span>Сессии ИИ</span>
+        <strong id="kpi-sessions">—</strong>
+        <small id="kpi-sessions-note">Активные и завершённые</small>
+      </article>
+      <article class="kpi-devices">
+        <span>Устройства</span>
+        <strong id="kpi-devices">—</strong>
+        <small id="kpi-devices-note">Проверка узлов…</small>
+      </article>
+      <article class="kpi-cost">
+        <span>Расход и токены</span>
+        <strong id="total-cost">—</strong>
+        <small id="total-cost-note">Учёт по локальному прайсу</small>
+      </article>
+    </section>
+
+    <section class="panel workflow" id="workflow">
+      <div class="panel-head workflow-header">
+        <div>
+          <div class="eyebrow">АРХИТЕКТУРА И ТРАССИРОВКА</div>
+          <h2 id="workflow-title">Общая архитектура J.A.R.V.I.S.</h2>
+          <p id="workflow-context" class="muted">Все постоянные модули, память (SSD + RAM), настройки и каналы выполнения · клик по модулю открывает паспорт</p>
+        </div>
+        <div class="workflow-actions">
+          <div class="segmented" role="group" aria-label="Режим схемы">
+            <button type="button" class="seg-btn" id="view-mode-system" aria-pressed="true">Общая схема</button>
+            <button type="button" class="seg-btn" id="view-mode-graph" aria-pressed="false">Граф сессии</button>
+            <button type="button" class="seg-btn" id="view-mode-flame" aria-pressed="false">Flamegraph</button>
+          </div>
+          <div class="zoom-controls" id="zoom-controls" role="group" aria-label="Масштаб графа">
+            <button type="button" class="secondary" id="workflow-zoom-out" title="Уменьшить">−</button>
+            <button type="button" class="secondary" id="workflow-zoom-reset" title="Сбросить масштаб">100%</button>
+            <button type="button" class="secondary" id="workflow-zoom-in" title="Увеличить">+</button>
+            <button type="button" class="secondary" id="workflow-zoom-fit" title="Вместить граф">Вместить</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="workflow-tools">
+        <select id="workflow-view" aria-label="Выбор схемы или сессии">
+          <option value="system">Общая схема · модули и настройки</option>
+        </select>
+        <div class="segmented live-window-picker" id="live-window-picker" role="group" aria-label="Окно живой подсветки">
+          <button type="button" class="seg-btn" data-window="15" aria-pressed="true" title="Подсветить модули за последние 15 минут">15 мин</button>
+          <button type="button" class="seg-btn" data-window="60" aria-pressed="false" title="Подсветить модули за последний час">60 мин</button>
+          <button type="button" class="seg-btn" data-window="1440" aria-pressed="false" title="Подсветить модули за последние 24 часа">24 ч</button>
+        </div>
+        <button type="button" class="secondary" id="workflow-show-commands" aria-pressed="false" title="Показать отдельные технические команды Chrome CDP и Freefall">Команды</button>
+        <span id="workflow-live-summary" class="live-summary" role="status"></span>
+        <span id="workflow-status" role="status"></span>
+      </div>
+
+      <div class="flame-panel" id="flame-panel" hidden>
+        <div class="flame-toolbar">
+          <div class="filters" role="group" aria-label="Метрика flamegraph">
+            <button type="button" id="flame-mode-time" aria-pressed="true">Время (с)</button>
+            <button type="button" id="flame-mode-cost" aria-pressed="false">Стоимость ($)</button>
+          </div>
+          <span class="muted" id="flame-summary"></span>
+        </div>
+        <div id="flame-bars" class="flame-bars"></div>
+        <div id="flame-waste" class="flame-waste"></div>
+      </div>
+
+      <div class="workflow-stage" id="workflow-stage">
+        <div class="workflow-scroll" id="workflow-scroll">
+          <div class="workflow-canvas" id="workflow-canvas">
+            <div class="workflow-board" id="workflow-board">
+              <svg id="workflow-edges" aria-label="Связи между модулями и агентами"></svg>
+              <div id="workflow-nodes"></div>
+            </div>
+          </div>
+        </div>
+        <aside class="node-inspector" id="node-inspector" aria-label="Паспорт модуля или агента" hidden>
+          <div class="inspector-head">
+            <div class="inspector-title">
+              <span class="initials" id="inspector-initials"></span>
+              <div><strong id="inspector-name"></strong><small id="inspector-role"></small></div>
+            </div>
+            <button type="button" id="inspector-close" class="icon-button" aria-label="Закрыть панель">×</button>
+          </div>
+          <div class="inspector-actions">
+            <button type="button" class="secondary" id="inspector-profile" hidden>Профиль роли</button>
+            <button type="button" class="secondary" id="inspector-audit" hidden>Отчёт аудитора</button>
+          </div>
+          <div class="inspector-stats" id="inspector-stats"></div>
+          <div class="inspector-section" id="inspector-tools-wrap">
+            <div class="eyebrow">ИНСТРУМЕНТЫ В ПРОГОНЕ</div>
+            <div class="inspector-tools" id="inspector-tools"></div>
+          </div>
+          <div class="inspector-section">
+            <div class="eyebrow" id="inspector-events-title">ПАСПОРТ МОДУЛЯ</div>
+            <div class="inspector-events" id="inspector-events"></div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="workflow-bottom">
+        <div id="workflow-legend" class="legend">
+          <span><i class="legend-line actual"></i> Активный контур</span>
+          <span><i class="legend-line"></i> Связь модулей</span>
+          <span><i class="legend-badge">i</i> Клик по блоку — паспорт модуля</span>
+          <span>⌘/Ctrl + колесо — масштаб · фон — перетаскивание</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="workspace" id="runs">
+      <section class="panel trace">
+        <div class="panel-head">
+          <div><div class="eyebrow">ХОД РАБОТЫ</div><h2>Журнал сессий</h2></div>
+          <div class="run-controls">
+            <input id="trace-search" type="search" placeholder="Поиск по истории (FTS5)…" aria-label="Поиск по истории">
+            <button type="button" class="secondary" id="open-diff">⇄ Сравнить</button>
+            <button type="button" class="secondary" id="export-run">↓ HTML</button>
+            <label class="sr-only" for="run-select">Выбрать сессию</label>
+            <select id="run-select"><option>Ожидание данных…</option></select>
+          </div>
+        </div>
+        <div id="search-results" class="search-results" hidden></div>
+        <div class="run-head" id="run-head"></div>
+        <div class="route" id="route" aria-label="Маршрут задачи" hidden></div>
+        <div id="session-changelog" class="session-changelog" hidden></div>
+        <div id="timeline" class="timeline"></div>
+      </section>
+
+      <section class="panel resources" id="resources">
+        <div class="panel-head"><div><div class="eyebrow">ИНСТРУМЕНТЫ</div><h2>Навыки и плагины</h2></div></div>
+        <div class="filters" role="group" aria-label="Показать инструменты">
+          <button aria-pressed="true" data-filter="observed">В сессии</button>
+          <button aria-pressed="false" data-filter="catalog">Весь каталог</button>
+        </div>
+        <div id="resource-list" class="resource-list"></div>
+      </section>
+    </div>
+
+    <section class="deck-grid" id="deck" aria-label="Пульт управления и устройства">
+      <div class="panel deck-devices" id="devices">
+        <div class="section-head">
+          <div><div class="eyebrow">ПАРК УСТРОЙСТВ</div><h2>Устройства</h2></div>
+          <span class="muted" id="dev-count"></span>
+        </div>
+        <div id="dev-grid"></div>
+        <div class="ff-bar">
+          <label>Цель <select id="dev-target">
+            <option value="auto">Автоматически</option>
+            <option value="air">MacBook Air</option>
+            <option value="pro">MacBook Pro</option>
+            <option value="office">Офисный Windows</option>
+            <option value="hetzner">Hetzner</option>
+          </select></label>
+          <label>ОС <select id="dev-os">
+            <option value="any">Любая</option>
+            <option>macOS</option>
+            <option>Windows</option>
+            <option>Linux</option>
+          </select></label>
+        </div>
+        <p id="dev-route" role="status"></p>
+      </div>
+
+      <div class="deck-controls">
+        <div class="panel deck-card" id="chrome">
+          <div class="section-head">
+            <div><div class="eyebrow">ИЗОЛИРОВАННЫЙ БРАУЗЕР</div><h2>Chrome CDP</h2></div>
+            <strong id="cdp-status" role="status">Проверка…</strong>
+          </div>
+          <p class="muted">Отдельный рабочий профиль Chrome для автоматизации без влияния на основной браузер.</p>
+          <div class="ff-bar">
+            <button class="primary" id="cdp-start" disabled>Запустить</button>
+            <button class="secondary" id="cdp-test" disabled>Тест клика</button>
+            <button class="secondary" id="cdp-stop" disabled>Закрыть</button>
+          </div>
+          <p class="muted" id="cdp-result"></p>
+          <div role="status" id="cdp-note"></div>
+        </div>
+
+        <div class="panel deck-card" id="computer">
+          <div class="section-head">
+            <div><div class="eyebrow">FREEFALL · <span id="dev-name">АВТО</span></div><h2>Управление экраном</h2></div>
+            <strong id="ff-status" aria-live="polite"></strong>
+          </div>
+          <textarea id="ff-text" rows="2" maxlength="1500" aria-label="Задача для Freefall" placeholder="Что выполнить на устройстве? (Двойное Esc — экстренная остановка)"></textarea>
+          <div class="ff-bar">
+            <select id="ff-mode" aria-label="Режим">
+              <option value="dry-run">Тест без кликов</option>
+              <option value="background">Фоновый ввод</option>
+              <option value="drive">Drive · мышь и клавиатура Air</option>
+            </select>
+            <button class="primary" id="ff-run" disabled>Запустить</button>
+            <button class="secondary" id="ff-open" disabled>Открыть Air</button>
+            <button class="secondary" id="ff-stop" disabled>Стоп</button>
+          </div>
+          <p role="status" id="ff-msg"></p>
+          <div id="ff-tasks"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel efficiency-panel" id="efficiency">
+      <div class="panel-head">
+        <div>
+          <div class="eyebrow">EFFICIENCY AUDITOR · ИНСТРУМЕНТЫ НАСТРОЙКИ</div>
+          <h2>Аудит и настройки</h2>
+          <p id="efficiency-context" class="muted"></p>
+        </div>
+        <label><span class="sr-only">Выбрать оценку</span><select id="efficiency-select" aria-label="Выбрать оценку"></select></label>
+      </div>
+      <div id="health-banner" class="health-banner" hidden></div>
+      <div id="efficiency-metrics" class="review-metrics"></div>
+      <div id="efficiency-evals" class="review-evals"></div>
+      <div id="efficiency-assessment" class="review-assessment"></div>
+      <div id="efficiency-proposals" class="review-proposals"></div>
+
+      <div class="audit-workbench">
+        <div class="audit-tabs" role="tablist" aria-label="Инструменты настройки">
+          <button type="button" class="audit-tab" role="tab" data-tab="cost" aria-selected="true">Экономия моделей</button>
+          <button type="button" class="audit-tab" role="tab" data-tab="failures" aria-selected="false">Память сбоев</button>
+          <button type="button" class="audit-tab" role="tab" data-tab="skills" aria-selected="false">Версии скиллов</button>
+          <button type="button" class="audit-tab" role="tab" data-tab="rules" aria-selected="false">Правила Eval</button>
+          <button type="button" class="audit-tab" role="tab" data-tab="pricing" aria-selected="false">Тарифы ($/1M)</button>
+          <button type="button" class="audit-tab" role="tab" data-tab="service" aria-selected="false">Сервис</button>
+        </div>
+
+        <div class="audit-pane" data-pane="cost">
+          <div id="cost-advisor-box" class="eval-rules-list"></div>
+        </div>
+        <div class="audit-pane" data-pane="failures" hidden>
+          <div id="failure-memory-list" class="eval-rules-list"></div>
+        </div>
+        <div class="audit-pane" data-pane="skills" hidden>
+          <div id="skill-registry-list" class="eval-rules-list"></div>
+          <pre id="skill-diff-view" class="handoff-body" hidden></pre>
+        </div>
+        <div class="audit-pane" data-pane="rules" hidden>
+          <div id="eval-rules-list" class="eval-rules-list"></div>
+        </div>
+        <div class="audit-pane" data-pane="pricing" hidden>
+          <div id="pricing-list" class="pricing-list"></div>
+          <form id="pricing-form" class="pricing-form">
+            <input id="price-model" placeholder="Модель (например gemini-2.5-pro)" maxlength="80" required>
+            <input id="price-input" type="number" step="0.0001" min="0" placeholder="Вход $/1M" required>
+            <input id="price-cached" type="number" step="0.0001" min="0" placeholder="Кеш $/1M" required>
+            <input id="price-output" type="number" step="0.0001" min="0" placeholder="Выход $/1M" required>
+            <button type="submit" class="secondary">Сохранить тариф</button>
+            <span id="pricing-status" class="muted" role="status"></span>
+          </form>
+        </div>
+        <div class="audit-pane" data-pane="service" hidden>
+          <div class="eval-rule-row">
+            <div class="eval-rule-info">
+              <div>
+                <strong>Mac Collector (Telegram)</strong>
+                <small id="collector-service-note">Проверка состояния сборщика…</small>
+              </div>
+            </div>
+            <button type="button" class="secondary" id="audit">⌁ Проверить Collector</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="agents" id="agents">
+      <div class="section-head">
+        <div><div class="eyebrow">РОЛИ J.A.R.V.I.S.</div><h2>Агенты и инструкции</h2></div>
+        <span class="muted" id="agent-count"></span>
+      </div>
+      <div class="agent-grid" id="agent-grid"></div>
+    </section>
+
+    <footer>J.A.R.V.I.S. Control <span>·</span> Europe/Kyiv <span>·</span> Live-обновление каждые 2 сек</footer>
+  </main>
+
+  <dialog id="handoff-modal">
+    <div class="dialog-head">
+      <div><div class="eyebrow">ПЕРЕДАЧА И ПОДРОБНОСТИ</div><h2 id="handoff-title"></h2></div>
+      <button type="button" id="handoff-close" class="icon-button" aria-label="Закрыть">×</button>
+    </div>
+    <p id="handoff-meta" class="muted"></p>
+    <div id="handoff-list" class="handoff-list"></div>
+  </dialog>
+
+  <dialog id="diff-modal">
+    <div class="dialog-head">
+      <div><div class="eyebrow">RUN DIFF · СРАВНЕНИЕ</div><h2>Два прогона бок о бок</h2></div>
+      <button type="button" id="diff-close" class="icon-button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="diff-controls">
+      <select id="diff-a" aria-label="Базовый прогон A"></select>
+      <span aria-hidden="true">vs</span>
+      <select id="diff-b" aria-label="Новый прогон B"></select>
+      <button type="button" class="primary" id="diff-run">Сравнить</button>
+    </div>
+    <div id="diff-result" class="diff-result"></div>
+  </dialog>
+
+  <dialog id="agent-modal">
+    <form id="profile-form">
+      <div class="dialog-head">
+        <div><div class="eyebrow">НАСТРОЙКА РОЛИ</div><h2 id="dialog-title"></h2></div>
+        <button type="button" id="close-dialog" class="icon-button" aria-label="Закрыть">×</button>
+      </div>
+      <p id="agent-description" class="muted"></p>
+      <div class="profile-activity"><strong>Последние события</strong><ul id="agent-activity"></ul></div>
+      <label>Имя в панели <input id="agent-name" maxlength="70" required></label>
+      <label class="switch-row"><span>Разрешить роль в системе</span><input id="agent-enabled" type="checkbox"></label>
+      <label>Заметка об агенте <textarea id="agent-notes" maxlength="4000" rows="3"></textarea></label>
+      <label>Дополнительные инструкции для исполнителей
+        <textarea id="agent-instructions" maxlength="8000" rows="3"></textarea>
+      </label>
+      <details><summary>Инструкция роли (Playbook)</summary><pre id="playbook"></pre></details>
+      <div class="dialog-actions"><span id="profile-status" role="status"></span><button class="primary" type="submit">Сохранить</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="cmdk-modal" class="cmdk-modal">
+    <div class="dialog-head">
+      <div><div class="eyebrow">COMMAND PALETTE · ⌘K</div><h2>Быстрые действия и переход</h2></div>
+      <button type="button" id="cmdk-close" class="icon-button" aria-label="Закрыть">×</button>
+    </div>
+    <input id="cmdk-input" class="cmdk-input" type="search" placeholder="Найти сессию, модуль или команду…" autocomplete="off">
+    <div id="cmdk-list" class="cmdk-list"></div>
+  </dialog>
+</body>
+</html>
