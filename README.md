@@ -204,6 +204,28 @@ https://<your-node>.tailXXXX.ts.net/mcp/<TOKEN>
 - **Подтверждение опасных команд** — `remote_bridge.py` переводит потенциально разрушительные действия в статус `needs_approval`.
 - **Изолированный браузер** — Chrome CDP работает в отдельном профиле через pipe без открытого TCP debug-порта и ограничивает интерактивные команды HTTPS-вкладками.
 
+<!-- AUTO-INVENTORY:START -->
+## Актуальный состав сборки (автообновление: 2026-12-21)
+
+Автоматически синхронизировано модулей Python: **12** · маршрутов API/MCP: **31**.
+
+| Python-модуль | Строк | Назначение |
+| --- | ---: | --- |
+| `chrome_cdp.py` | 155 | JARVIS Chrome controller. JSON stdin for local agents, no TCP debugging. |
+| `context_slice.py` | 125 | Selective task-context slicer and freshness verifier for Obsidian-RAM (Tedd pattern). |
+| `device_probe.py` | 39 | Single request over SSH stdin. No listener or persistent service. |
+| `devices.py` | 89 | — |
+| `efficiency.py` | 594 | Evidence-based final review, secret redaction, loop detection, flamegraph spans, and eval assertions. |
+| `ff_control.py` | 102 | — |
+| `mcp_observer.py` | 145 | Transparent stdio MCP proxy that logs every tool call to local J.A.R.V.I.S. Control SQLite. |
+| `ram_writer.py` | 106 | — |
+| `remote_bridge.py` | 474 | Remote Bridge & Remote MCP (JSON-RPC 2.0) for J.A.R.V.I.S. Control. |
+| `server.py` | 1477 | Local J.A.R.V.I.S. control panel and runtime event journal. |
+| `telemetry.py` | 124 | Publish J.A.R.V.I.S. events from another authorized executor (HTTP or direct local SQLite). |
+| `workflows.py` | 86 | Editable, project-specific workflow plans and source-backed role reports. |
+
+<!-- AUTO-INVENTORY:END -->
+
 ## Лицензия
 
 Проект распространяется под лицензией [MIT](LICENSE).

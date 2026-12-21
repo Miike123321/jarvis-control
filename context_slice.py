@@ -1,7 +1,7 @@
 """Selective task-context slicer and freshness verifier for Obsidian-RAM (Tedd pattern).
 
 Usage:
-    python3 context_slice.py "kopiyka info tz" --max-chars 6000 --stale-days 14
+    python3 context_slice.py "project info tz" --max-chars 6000 --stale-days 14
 """
 from __future__ import annotations
 
