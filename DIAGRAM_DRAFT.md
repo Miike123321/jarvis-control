@@ -1,0 +1,2 @@
+# Diagram drafts — staged
+BA/PO can propose structured graph changes. Current graph is unchanged: new revision and exact diff are returned, all edge endpoints must exist and deleting a node requires removing edges explicitly. Source links validated, coordinates bounded; no HTML/Mermaid rendering and no Miro writes. Later interactive editor should work from these graph structures, preserve original and require owner approval before applying to a linked external diagram. `python3 -m unittest -v test_diagram_draft.py`.

@@ -707,7 +707,7 @@ function renderEvalRules() {
 function openEfficiency(run) {
   if (run?.review) selectedReview = run.id;
   renderEfficiency();
-  find("#efficiency")?.scrollIntoView({block: "start", behavior: "smooth"});
+  location.hash = "efficiency";
 }
 
 find("#export-run")?.addEventListener("click", () => {
@@ -976,14 +976,14 @@ function renderCostAdvisor() {
 
 function buildCommandItems() {
   const items = [
-    {label: "⌘ Открыть Общую схему J.A.R.V.I.S.", hint: "Схема", run: () => { find("#view-mode-system")?.click(); find("#workflow")?.scrollIntoView({behavior: "smooth"}); }},
+    {label: "⌘ Открыть Общую схему J.A.R.V.I.S.", hint: "Схема", run: () => { find("#view-mode-system")?.click(); location.hash = "workflow"; }},
     {label: "📋 Передать текущий прогон в другой ИИ (Handoff → буфер + LATEST.md)", hint: "Handoff", run: () => triggerCrossAiHandoff(selectedRun)},
     {label: "⇄ Сравнить два прогона (Run Diff)", hint: "Diff", run: () => find("#open-diff")?.click()},
-    {label: "🔥 Переключить режим Flamegraph", hint: "View", run: () => find("#view-mode-flame")?.click()},
-    {label: "▤ Перейти к пульту устройств (Air / Pro / Chrome / Freefall)", hint: "Deck", run: () => find("#deck")?.scrollIntoView({behavior: "smooth"})},
-    {label: "◈ Перейти к Аудиту и настройкам", hint: "Audit", run: () => find("#efficiency")?.scrollIntoView({behavior: "smooth"})},
+    {label: "🔥 Переключить режим Flamegraph", hint: "View", run: () => { location.hash = "workflow"; find("#view-mode-flame")?.click(); }},
+    {label: "▤ Перейти к пульту устройств (Air / Pro / Chrome / Freefall)", hint: "Deck", run: () => location.hash = "deck"},
+    {label: "◈ Перейти к Аудиту и настройкам", hint: "Audit", run: () => location.hash = "efficiency"},
     {label: "🔔 Переключить нативные macOS-уведомления", hint: "macOS", run: () => find("#toggle-notify")?.click()},
-    {label: "🔍 Поиск по истории сессий (FTS5)", hint: "Search", run: () => find("#trace-search")?.focus()}
+    {label: "🔍 Поиск по истории сессий (FTS5)", hint: "Search", run: () => { location.hash = "runs"; requestAnimationFrame(() => find("#trace-search")?.focus()); }}
   ];
   for (const r of (data?.runs || []).filter((x) => runSessionType(x) === "session").slice(0, 15)) {
     items.push({
@@ -993,7 +993,7 @@ function buildCommandItems() {
         selectedRun = r.id;
         renderRuns();
         renderResources();
-        find("#runs")?.scrollIntoView({behavior: "smooth"});
+        location.hash = "runs";
       }
     });
   }
@@ -1047,4 +1047,149 @@ document.addEventListener("keydown", (e) => {
     if (dlg?.open) dlg.close();
     else openCmdk();
   }
+});
+
+async function checkDifyConnection() {
+  const status = find("#dify-status");
+  const link = find("#dify-open");
+  if (!status || !link) return;
+  status.textContent = "Проверяем локальное соединение…";
+  link.hidden = true;
+  try {
+    const response = await fetch("/api/dify/status", {cache: "no-store"});
+    if (!response.ok) throw new Error("status");
+    const data = await response.json();
+    const localUrl = typeof data.url === "string" && /^http:\/\/127\.0\.0\.1:\d+$/.test(data.url);
+    if (data.reachable && localUrl) {
+      status.textContent = "Локальный HTTP-сервис доступен. Проверьте, что это Dify.";
+      link.href = data.url;
+      link.hidden = false;
+    } else {
+      status.textContent = data.configured ? "Локальный сервис недоступен: " + data.url : "Проверьте настройку порта Dify.";
+    }
+  } catch {
+    status.textContent = "Не удалось проверить соединение с Control.";
+  }
+}
+find("#dify-check")?.addEventListener("click", checkDifyConnection);
+checkDifyConnection();
+
+let tgToken = null;
+let tgReviewToken = null;
+let tgPoll = null;
+async function tgRequest(path, body) {
+  const options = body === undefined ? {cache: "no-store"} : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+  };
+  const response = await fetch("/api/telegram/" + path, options);
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || "Ошибка запроса");
+  return value;
+}
+function tgMessage(message) { find("#tg-message").textContent = message; }
+function tgHidePreview() {
+  tgToken = null;
+  find("#tg-preview").hidden = true;
+  find("#tg-consent").checked = false;
+  find("#tg-run").disabled = true;
+  find("#tg-excerpts").replaceChildren();
+}
+async function tgRefresh() {
+  try {
+    const data = await tgRequest("workspace");
+    const last = data.latest;
+    find("#tg-collection").textContent = last ? last.chats + " чатов · " + last.errors + " ошибок" : "Нет данных";
+    find("#tg-time").textContent = last?.finished ? new Date(last.finished).toLocaleString("ru-RU") : "";
+    find("#tg-pending").textContent = data.counts.pending ?? 0;
+    find("#tg-reviewed").textContent = data.reviewed;
+    find("#tg-cli").textContent = data.auth === "signed_in" ? "Вход выполнен" :
+      data.auth === "signed_out" ? "Нужен вход" : data.cli_found ? "Статус неизвестен" : "Не найден";
+    find("#tg-auth-note").textContent = data.auth === "signed_in" ?
+      "Antigravity готов к подготовке пакета. Отправка требует проверки фрагментов." :
+      "Для входа откройте Терминал и выполните ~/.local/bin/agy login. Затем обновите статус.";
+    find("#tg-preview-btn").disabled = data.auth !== "signed_in";
+    const list = find("#tg-proposals");
+    find("#tg-review-btn").disabled = !data.recent.some(item => item.decision === "pending");
+    list.replaceChildren();
+    for (const item of data.recent) {
+      const card = element("article", "tg-item");
+      card.append(element("small", "muted", item.kind + " · " + item.decision),
+                  element("p", "", item.summary));
+      if (item.verification) card.append(element("p", "muted", "Codex · " + item.verification));
+      for (const [decision, label] of [["accepted", "Принять"], ["rejected", "Отклонить"], ["pending", "На проверку"]]) {
+        if (decision === item.decision) continue;
+        const button = element("button", "secondary", label);
+        button.type = "button";
+        button.addEventListener("click", async () => {
+          try { await tgRequest("decision", {id: item.id, decision}); await tgRefresh(); }
+          catch (e) { tgMessage(e.message); }
+        });
+        card.append(button);
+      }
+      list.append(card);
+    }
+    if (!data.recent.length) list.append(element("p", "muted", "Предложений пока нет."));
+    const job = data.jobs.at(-1);
+    if (job) {
+      tgMessage(job.status === "running" ? job.provider + " проверяет пакет…" :
+        job.status === "done" ? job.provider + " завершил работу. Проверьте предложения." : job.error);
+      if (job.status === "running" && !tgPoll) {
+        tgPoll = setTimeout(() => { tgPoll = null; tgRefresh(); }, 3000);
+      }
+    }
+  } catch (e) { tgMessage("Не удалось загрузить состояние: " + e.message); }
+}
+find("#tg-refresh")?.addEventListener("click", tgRefresh);
+find("#tg-preview-btn")?.addEventListener("click", async () => {
+  tgHidePreview();
+  try {
+    const data = await tgRequest("preview", {});
+    if (!data.items.length) { tgMessage("Нет новых сообщений для анализа."); return; }
+    tgToken = data.token;
+    for (const item of data.items) find("#tg-excerpts").append(element("div", "tg-item", item.text));
+    find("#tg-preview").hidden = false;
+    tgMessage("");
+  } catch (e) { tgMessage(e.message); }
+});
+find("#tg-consent")?.addEventListener("change", e => { find("#tg-run").disabled = !e.target.checked || !tgToken; });
+find("#tg-cancel")?.addEventListener("click", tgHidePreview);
+find("#tg-run")?.addEventListener("click", async () => {
+  if (!tgToken || !find("#tg-consent").checked) return;
+  const token = tgToken;
+  tgHidePreview();
+  try { await tgRequest("analyze", {token}); await tgRefresh(); }
+  catch (e) { tgMessage(e.message); }
+});
+tgRefresh();
+
+function tgHideReview() {
+  tgReviewToken = null;
+  find("#tg-review-preview").hidden = true;
+  find("#tg-review-consent").checked = false;
+  find("#tg-review-run").disabled = true;
+  find("#tg-review-items").replaceChildren();
+}
+find("#tg-review-btn")?.addEventListener("click", async () => {
+  tgHideReview();
+  try {
+    const data = await tgRequest("review-preview", {});
+    if (!data.items.length) { tgMessage("Нет предложений для проверки."); return; }
+    tgReviewToken = data.token;
+    for (const item of data.items) {
+      find("#tg-review-items").append(element("div", "tg-item",
+        "Источник: " + item.source + "\nПредложение: " + item.summary));
+    }
+    find("#tg-review-preview").hidden = false;
+  } catch (e) { tgMessage(e.message); }
+});
+find("#tg-review-consent")?.addEventListener("change", e => {
+  find("#tg-review-run").disabled = !e.target.checked || !tgReviewToken;
+});
+find("#tg-review-cancel")?.addEventListener("click", tgHideReview);
+find("#tg-review-run")?.addEventListener("click", async () => {
+  if (!tgReviewToken || !find("#tg-review-consent").checked) return;
+  const token = tgReviewToken;
+  tgHideReview();
+  try { await tgRequest("review", {token}); await tgRefresh(); }
+  catch (e) { tgMessage(e.message); }
 });

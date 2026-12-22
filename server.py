@@ -18,6 +18,16 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from dify_bridge import local_status as dify_local_status
+import telegram_workspace
+import project_portfolio
+import portfolio_preferences
+import portfolio_discussions
+import setup_status
+import workspace_decisions
+import storyboard
+import project_chat
+import project_bundle
 from workflows import default_project, validate_plan, ensure_reviewer
 from efficiency import (DEFAULT_EVAL_RULES, DEFAULT_PRICING, REVIEWER, TASK,
                         auto_estimate_usage, build_cost_advisor, build_spans, detect_loops, evaluate_assertions,
@@ -1223,12 +1233,65 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(HTTPStatus.NOT_FOUND, {"error": "Эндпоинт Remote Bridge не найден"})
         if not self.valid_host():
             return self.json(HTTPStatus.FORBIDDEN, {"error": "Разрешён только локальный адрес"})
+        if path_only == "/api/project-workspace/context":
+            try:return self.json(200,project_bundle.load(qs.get("project_id",[""])[0]))
+            except FileNotFoundError:return self.json(404,{"error":"Срез проекта пока не заполнен"})
+            except (OSError,ValueError):return self.json(503,{"error":"Срез проекта недоступен"})
+        if path_only.startswith("/api/project-workspace/assets/"):
+            try:
+                parts=path_only.split("/");
+                if len(parts)!=6:return self.json(404,{"error":"Не найдено"})
+                return self.reply(200,project_bundle.asset(parts[4],parts[5]),"image/png")
+            except (OSError,ValueError):return self.json(404,{"error":"Превью недоступно"})
+        if path_only == "/api/project-chat":
+            try:
+                service=project_chat.ProjectChat(ROOT / ".jarvis-control" / "pm-decisions.sqlite",ROOT / ".jarvis-control" / "project-chat-queue.sqlite")
+                return self.json(200,{"messages":service.view(qs.get("project_id",[""])[0])})
+            except (OSError,ValueError,sqlite3.Error):return self.json(503,{"error":"Обсуждение недоступно"})
+        if path_only in ("/api/storyboards","/api/storyboards/get"):
+            try:
+                project_id=qs.get("project_id",[""])[0]; workspace_decisions.DecisionStore(ROOT / ".jarvis-control" / "pm-decisions.sqlite")
+                store=storyboard.Storyboards(ROOT / ".jarvis-control" / "pm-decisions.sqlite")
+                if path_only.endswith("/get"):
+                    draft=store.get(qs.get("id",[""])[0]);
+                    if draft["project_id"]!=project_id:return self.json(404,{"error":"Черновик не найден в проекте"})
+                    return self.json(200,{"draft":draft})
+                return self.json(200,{"storyboards":store.list(project_id)})
+            except (KeyError,ValueError,TypeError):return self.json(400,{"error":"Черновик недоступен"})
+            except (OSError,sqlite3.Error):return self.json(503,{"error":"Хранилище презентаций недоступно"})
+        if path_only == "/api/decisions":
+            try:
+                return self.json(200, {"decisions":workspace_decisions.DecisionStore(ROOT / ".jarvis-control" / "pm-decisions.sqlite").list()})
+            except (OSError, ValueError, sqlite3.Error):
+                return self.json(503, {"error":"Центр решений недоступен"})
+        if path_only == "/api/setup/status":
+            return self.json(HTTPStatus.OK, setup_status.snapshot())
+        if path_only == "/api/dify/status":
+            return self.json(HTTPStatus.OK, dify_local_status())
+        if path_only == "/api/telegram/workspace":
+            return self.json(HTTPStatus.OK, telegram_workspace.status(self.server.journal.collector))
         if path_only == "/api/chrome":
             return self.json(200,chrome_cdp.request({"op":"status"}))
         if path_only == "/api/devices":
             return self.json(200,dict(nodes=devices.inventory(ff_control),local=ff_control.snapshot))
         if path_only == "/api/freefall": return self.json(200,ff_control.snapshot)
-        static = {"/chrome-panel.js": ("chrome-panel.js","text/javascript"),"/ff.js": ("ff.js","text/javascript"),"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+        if path_only == "/api/projects/discussions":
+            try:
+                return self.json(200, portfolio_discussions.read())
+            except (OSError, ValueError):
+                return self.json(503, {"error": "Обсуждения недоступны"})
+        if path_only == "/api/projects/preferences":
+            try:
+                return self.json(200, portfolio_preferences.read())
+            except (OSError, ValueError):
+                return self.json(503, {"error": "Настройки недоступны"})
+        if path_only == "/api/projects":
+            try:
+                portfolio = project_portfolio.read()
+                return self.json(HTTPStatus.OK, portfolio)
+            except (OSError, ValueError):
+                return self.json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Снимок Реестра недоступен"})
+        static = {"/project_bundle_ui.js": ("project_bundle_ui.js", "text/javascript"), "/project_bundle_ui.css": ("project_bundle_ui.css", "text/css"), "/project_chat_ui.js": ("project_chat_ui.js", "text/javascript"), "/project_chat_ui.css": ("project_chat_ui.css", "text/css"), "/storyboard_ui.js": ("storyboard_ui.js", "text/javascript"), "/storyboard_ui.css": ("storyboard_ui.css", "text/css"), "/decision_center.js": ("decision_center.js", "text/javascript"), "/decision_center.css": ("decision_center.css", "text/css"), "/project_workspace_ui.js": ("project_workspace_ui.js", "text/javascript"), "/project_workspace_ui.css": ("project_workspace_ui.css", "text/css"), "/setup_wizard.js": ("setup_wizard.js", "text/javascript"), "/setup_wizard.css": ("setup_wizard.css", "text/css"), "/setup_wizard_host.js": ("setup_wizard_host.js", "text/javascript"), "/projects.js": ("projects.js", "text/javascript"), "/theme.css": ("theme.css", "text/css"), "/shell.js": ("shell.js", "text/javascript"), "/chrome-panel.js": ("chrome-panel.js","text/javascript"),"/ff.js": ("ff.js","text/javascript"),"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                   "/style.css": ("style.css", "text/css"), "/workflow.js": ("workflow.js", "text/javascript")}
         if path_only == "/api/state":
             self.json(HTTPStatus.OK, self.server.journal.snapshot())
@@ -1288,7 +1351,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
-        elif path_only == "/api/workflows/coffee-17":
+        elif path_only == "/api/workflows/demo-project":
             self.json(HTTPStatus.OK, self.server.journal.workflow())
         elif path_only.startswith("/api/playbook/") and path_only.rsplit("/", 1)[-1] in ROLES:
             role = path_only.rsplit("/", 1)[-1]
@@ -1398,6 +1461,91 @@ class Handler(BaseHTTPRequestHandler):
         try:
             raw_body = self._read_body(65_536)
             data = json.loads(raw_body)
+            if path_only == "/api/project-chat":
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                try:
+                    ident=data.get("project_id");portfolio=json.loads((ROOT / ".jarvis-control" / "project-portfolio.json").read_text(encoding="utf-8"));p=next((p for p in portfolio.get("projects",[]) if p.get("id")==ident),None)
+                    if not p:return self.json(400,{"error":"Проект не найден"})
+                    d=portfolio_discussions.read().get("projects",{}).get(ident,{})
+                    ctx={**{k:p.get(k) for k in ("name","owner","status","deadline")},"next_step":d.get("task") or p.get("action"),"related":d.get("related") or p.get("related")}
+                    try:ctx["brief"]=project_bundle.load(ident).get("brief","")[:2500]
+                    except (OSError,ValueError):pass
+                    service=project_chat.ProjectChat(ROOT / ".jarvis-control" / "pm-decisions.sqlite",ROOT / ".jarvis-control" / "project-chat-queue.sqlite");result=service.submit(ident,data.get("request_id"),data.get("message"),ctx);service.kick()
+                    return self.json(202,result)
+                except (ValueError,TypeError,KeyError) as e:return self.json(400,{"error":str(e)})
+                except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальное обсуждение недоступно"})
+            if path_only in ("/api/storyboards/create","/api/storyboards/edit","/api/storyboards/append","/api/storyboards/approve","/api/storyboards/plan"):
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                try:
+                    workspace_decisions.DecisionStore(ROOT / ".jarvis-control" / "pm-decisions.sqlite")
+                    store=storyboard.Storyboards(ROOT / ".jarvis-control" / "pm-decisions.sqlite"); project_id=data.get("project_id")
+                    if path_only.endswith("/create"):
+                        portfolio=json.loads((ROOT / ".jarvis-control" / "project-portfolio.json").read_text(encoding="utf-8"))
+                        if project_id not in {p.get("id") for p in portfolio.get("projects",[])}:return self.json(400,{"error":"Проект не найден"})
+                        result=store.create(project_id,data.get("title"),data.get("slides"),audience=data.get("audience",""),language=data.get("language","ru"))
+                    else:
+                        ident=data.get("id");rev=data.get("expected_revision");draft=store.get(ident)
+                        if draft["project_id"]!=project_id:return self.json(404,{"error":"Черновик не найден в проекте"})
+                        if path_only.endswith("/edit"):result=store.edit_slide(ident,data.get("slide_id"),rev,data.get("patch"))
+                        elif path_only.endswith("/append"):result=store.append_slide(ident,rev,data.get("slide"))
+                        elif path_only.endswith("/approve"):result=store.approve(ident,rev)
+                        else:return self.json(200,{"plan":store.generation_plan(ident,rev,data.get("selected"))})
+                    return self.json(200,{"draft":result})
+                except (ValueError,TypeError,KeyError) as e:return self.json(400,{"error":str(e)})
+                except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальное хранилище недоступно"})
+            if path_only in ("/api/decisions/create","/api/decisions/resolve"):
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно подтверждённое локальное действие"})
+                store=workspace_decisions.DecisionStore(ROOT / ".jarvis-control" / "pm-decisions.sqlite")
+                try:
+                    if path_only.endswith("/create"):
+                        project_id=data.get("project_id"); portfolio=json.loads((ROOT / ".jarvis-control" / "project-portfolio.json").read_text(encoding="utf-8"))
+                        if project_id not in {p.get("id") for p in portfolio.get("projects",[])}:return self.json(400, {"error":"Проект не найден в текущем срезе"})
+                        result=store.create(project_id,data.get("question"),data.get("source_url"),data.get("reason"),data.get("options"))
+                    else:
+                        result=store.resolve(data.get("id"),data.get("expected_revision"),data.get("status"),data.get("choice",""),data.get("note",""),data.get("followup",""))
+                    return self.json(200, {"decision":result})
+                except (ValueError,KeyError,TypeError) as e:return self.json(400,{"error":str(e)})
+                except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальные решения недоступны"})
+            if self.path == "/api/projects/waiting":
+                if not origin or not isinstance(data, dict):
+                    return self.json(403, {"error": "Требуется локальный браузер"})
+                try:
+                    project = portfolio_discussions.apply(data.get("project"), data.get("patch"))
+                    return self.json(200, project)
+                except (ValueError, OSError) as exc:
+                    return self.json(400, {"error": str(exc)})
+            if self.path == "/api/projects/preferences":
+                if not origin:
+                    return self.json(403, {"error": "Требуется локальный браузер"})
+                try:
+                    return self.json(200, portfolio_preferences.save(data))
+                except (ValueError, OSError) as exc:
+                    return self.json(400, {"error": str(exc)})
+            if self.path == "/api/projects/refresh":
+                if not origin or not isinstance(data, dict):
+                    return self.json(403, {"error": "Требуется локальный браузер"})
+                try:
+                    return self.json(200, project_portfolio.refresh())
+                except (ValueError, OSError) as exc:
+                    return self.json(503, {"error": str(exc)})
+            if self.path.startswith("/api/telegram/"):
+                if not origin or not isinstance(data, dict):
+                    return self.json(403, {"error": "Local browser required"})
+                try:
+                    folder = self.server.journal.collector
+                    if self.path == "/api/telegram/preview":
+                        return self.json(200, telegram_workspace.prepare(folder, 8))
+                    if self.path == "/api/telegram/analyze":
+                        return self.json(202, telegram_workspace.start(folder, data.get("token")))
+                    if self.path == "/api/telegram/decision":
+                        return self.json(200, telegram_workspace.decide(folder, data.get("id"), data.get("decision")))
+                    if self.path == "/api/telegram/review-preview":
+                        return self.json(200, telegram_workspace.prepare_review(folder))
+                    if self.path == "/api/telegram/review":
+                        return self.json(202, telegram_workspace.start_review(folder, data.get("token")))
+                except (ValueError, TypeError, sqlite3.Error):
+                    return self.json(400, {"error": "Операция недоступна или данные устарели"})
+                return self.json(404, {"error": "Unknown operation"})
             if self.path == "/api/chrome":
                 if not origin or not isinstance(data,dict) or set(data)!={"op"} or data["op"] not in ("start","test","stop"):
                     return self.json(403,{"ok":False})

@@ -8,6 +8,31 @@
 
 </div>
 
+## Project Cockpit — a local AI workspace for PMs and POs
+
+**One project. One workspace. One conversation.**
+Manage the next action, blockers, requirements, decisions, diagrams, roadmap, presentations, and history without leaving the project. JARVIS keeps the discussion and its project context alongside the materials.
+
+![Project Cockpit — fictional demo workspace](docs/project-cockpit.png)
+
+### Try the interactive demo
+```bash
+git clone https://github.com/Miike123321/jarvis-control.git
+cd jarvis-control
+python3 demo.py
+```
+Open **http://127.0.0.1:8766/**. No subscription, account, token, API key, or production data is needed to explore the demo. It includes an explicitly fictional portfolio; it blocks model calls and external writes.
+
+### What's new
+- **Project Cockpit:** one-click cards, collapsible waiting list, persistent project-specific conversation, eight views, local decision and storyboard editors, source previews.
+- **Harness foundations:** SQLite durable queue with explicit lease/checkpoint/retry semantics, isolated model CLI adapter, structured project intake and cross-provider quality gate primitives.
+- **Setup:** guided readiness checks, no simulated connection proof.
+- **In development:** actual local provider gateway (mock only today), live Telegram Watch, automatic artifact generation, Miro/Drive writes, and full workflow orchestration. None is advertised as working end-to-end.
+
+In normal mode, project conversation uses an already authenticated official Codex subscription CLI; work is queued locally, and answer generation uses an isolated read-only job. No direct model API key is required for that chat. Model availability and limits depend on your own account. Results propose changes rather than apply external edits. Read [UX design principles](UX_GUIDE.md), [harness](DURABLE_TASKS.md), [setup](SETUP_WIZARD.md), and [project workspace](PROJECT_WORKSPACE.md).
+
+**Privacy:** the public tree contains code and synthetic examples only. Keep your real registry, source previews, credentials and local databases outside Git. The app binds to loopback; don't expose it directly to the internet. Configure integrations yourself.
+
 ## Зачем нужен J.A.R.V.I.S. Control
 
 Когда с задачами одновременно работают несколько ИИ-ассистентов (**Gemini**, **ChatGPT**, **Claude**) и локальные скрипты, быстро теряется контроль: кто что запустил, сколько токенов и денег ушло, какие файлы изменились, где произошёл сбой и как передать контекст следующему агенту без потери смысла.
@@ -132,11 +157,14 @@ flowchart TB
 - **Python 3.10+** (ядро использует стандартную библиотеку, внешние пакеты нужны только для Chrome CDP)
 - Опционально: **Tailscale** (для удалённого MCP), **Google Chrome + Playwright** (для CDP), **Xcode Command Line Tools** (для сборки `JARVISMenu.swift`)
 
-### 1. Запуск панели
+### 1. Запуск панели (обычный режим, без демонстрационных данных)
 
 ```bash
 python3 server.py
 ```
+
+Чтобы подключить собственный реестр Google Sheets, задайте переменные окружения `JARVIS_SHEET_ID` и при необходимости `JARVIS_SHEET_RANGE`, настройте Google Application Default Credentials с доступом только на чтение и нажмите «Обновить из Google». Без настроенного источника портфель пуст; демо запускается отдельно. Формат реестра: ID, имя, источник задачи, приёмка, статус, дедлайн, ссылка на паспорт, приоритет, заметка (A:I). Превью и срезы хранятся в `~/.jarvis-project-workspace/`, никогда не коммитятся.
+
 
 После запуска откройте в браузере `http://127.0.0.1:8765/`. На macOS также можно запускать `start.command` двойным кликом в Finder.
 

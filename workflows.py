@@ -3,23 +3,19 @@ import copy
 from efficiency import REVIEWER, TASK
 
 PROJECT = {
-    "id": "coffee-17",
-    "title": "№17 · Apollo — ремонт кофемашин Franke",
-    "source": "https://chatgpt.com/share/6b2505f9-7e7c-83eb-8c97-f39f928364fe",
-    "conversation": "https://chatgpt.com/g/g-p-95b80f31c4448191a0bce3e9653f1db7/c/6b250179-9a28-83eb-8768-55490f0ffa0a",
+    "id": "demo-project",
+    "title": "Пример · внутренний сервис заявок",
+    "source": "",
+    "conversation": "",
     "reported": {
         "pm": "Регистрация и планирование проекта",
         "ba": "Бизнес-логика, требования и сценарии",
         "po": "Границы MVP и критерии успеха",
-        "architect": "Архитектура Houston, Apollo и email-интеграции",
+        "architect": "Архитектура сервиса и интеграций",
     },
-    "observed": [
-        {"resource": "google-drive", "message": "Проверены данные в реестре проектов"},
-        {"resource": "trello", "message": "Добавлены метки карточек; прочитаны карточки"},
-        {"resource": "google-drive", "message": "В ответе указан созданный паспорт проекта"},
-    ],
+    "observed": [],
     "nodes": [
-        {"agent": "architect", "x": 38, "y": 142, "task": "Спроектировать интеграцию Houston, Apollo и email"},
+        {"agent": "architect", "x": 38, "y": 142, "task": "Спроектировать сервис и интеграции"},
         {"agent": "ba", "x": 260, "y": 55, "task": "Уточнить бизнес-логику и сценарии"},
         {"agent": "po", "x": 480, "y": 55, "task": "Определить MVP и критерии успеха"},
         {"agent": "pm", "x": 700, "y": 142, "task": "Вести реестр, паспорт и этапы"},

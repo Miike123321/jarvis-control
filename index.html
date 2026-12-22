@@ -5,22 +5,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>J.A.R.V.I.S. Control</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/theme.css?v=cockpit-2030-1">
+  <link rel="stylesheet" href="/setup_wizard.css">
+  <link rel="stylesheet" href="/decision_center.css">
+  <link rel="stylesheet" href="/storyboard_ui.css">
+  <link rel="stylesheet" href="/project_chat_ui.css">
+  <link rel="stylesheet" href="/project_bundle_ui.css">
+  <link rel="stylesheet" href="/project_workspace_ui.css?v=cockpit-2030-1">
   <script src="/app.js" defer></script>
+  <script src="/shell.js" defer></script>
+  <script src="/storyboard_ui.js" defer></script>
+  <script src="/project_chat_ui.js?v=cockpit-2030-1" defer></script>
+  <script src="/project_bundle_ui.js?v=cockpit-2030-1" defer></script>
+  <script src="/project_workspace_ui.js?v=cockpit-2030-1" defer></script>
+  <script src="/decision_center.js?v=cockpit-2030-1" defer></script>
+  <script src="/projects.js?v=cockpit-2030-1" defer></script>
   <script src="/workflow.js" defer></script>
   <script defer src="/ff.js"></script>
   <script defer src="/chrome-panel.js"></script>
+  <script defer src="/setup_wizard.js"></script>
+  <script defer src="/setup_wizard_host.js"></script>
 </head>
 <body>
+<svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10H3z"/><path d="M9 20v-7h6v7"/></symbol><symbol id="i-telegram" viewBox="0 0 24 24"><path d="m3 11 18-8-4 18-6-6-4 3 1-6 9-6-11 5z"/></symbol><symbol id="i-agents" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h.1M16 10h.1M8 15h8M12 2v3"/></symbol><symbol id="i-devices" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="i-runs" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol><symbol id="i-system" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol></svg>
   <aside class="sidebar">
     <a class="brand" href="#overview" aria-label="J.A.R.V.I.S. Control">
       <span class="mark" aria-hidden="true"></span><span>J.A.R.V.I.S.<small>CONTROL ROOM</small></span>
     </a>
     <nav aria-label="Разделы панели">
-      <a href="#overview" aria-current="page"><span aria-hidden="true">⌘</span> Общая схема</a>
-      <a href="#runs"><span aria-hidden="true">⇄</span> Журнал сессий</a>
-      <a href="#deck"><span aria-hidden="true">▤</span> Пульт и устройства</a>
-      <a href="#efficiency"><span aria-hidden="true">◈</span> Аудит и настройки</a>
-      <a href="#agents"><span aria-hidden="true">◎</span> Роли агентов</a>
+      <a href="#overview"><svg class="ui-icon" aria-hidden="true"><use href="#i-home"/></svg><span>Проекты</span></a>
+      <a href="#decisions"><svg class="ui-icon" aria-hidden="true"><use href="#i-arrow"/></svg><span>Центр решений</span></a>
+      <a href="#agents"><svg class="ui-icon" aria-hidden="true"><use href="#i-agents"/></svg><span>Исполнители</span></a>
+      <a href="#deck"><svg class="ui-icon" aria-hidden="true"><use href="#i-devices"/></svg><span>Устройства</span></a>
+      <a href="#runs"><svg class="ui-icon" aria-hidden="true"><use href="#i-runs"/></svg><span>Журнал</span></a>
+      <a href="#setup"><svg class="ui-icon" aria-hidden="true"><use href="#i-system"/></svg><span>Установка</span></a>
+      <a href="#workflow"><svg class="ui-icon" aria-hidden="true"><use href="#i-system"/></svg><span>Система</span></a>
     </nav>
     <div class="sidebar-footer">
       <span class="dot" id="server-dot"></span>
@@ -29,22 +48,151 @@
   </aside>
 
   <main>
-    <header class="top" id="overview">
-      <div>
-        <div class="eyebrow">J.A.R.V.I.S. · ЦЕНТР УПРАВЛЕНИЯ</div>
-        <h1>Диспетчерская</h1>
-        <p>Архитектура системы, журнал ИИ-сессий, аудит качества и пульт управления устройствами.</p>
-      </div>
-      <div class="top-actions">
-        <button type="button" class="primary" id="open-cmdk" title="Быстрые команды (⌘K)">⌘K Команды</button>
-        <button type="button" class="secondary" id="copy-handoff" title="Собрать бриф текущей сессии для ChatGPT / Gemini / Claude и обновить LATEST.md">📋 В другой ИИ</button>
-        <button type="button" class="secondary" id="toggle-notify" aria-pressed="true" title="Нативные уведомления macOS при сбоях и P1">🔔 Уведомления</button>
+    <header class="shell-top">
+      <div class="shell-breadcrumb"><span>CONTROL</span><i>/</i><strong id="shell-title">Проекты</strong></div>
+      <div class="shell-actions">
+        <div class="activity-wrap">
+          <button type="button" id="activity-toggle" class="activity-toggle" aria-expanded="false" aria-controls="activity-panel"><span class="activity-ring" aria-hidden="true"></span><span id="activity-label">Проверка</span></button>
+          <div id="activity-panel" class="activity-panel" hidden><strong>Текущие процессы</strong><div id="activity-list"></div><a href="#runs">Открыть журнал →</a></div>
+        </div>
+        <span class="shell-clock" id="shell-clock"></span>
+        <button type="button" class="shell-command" id="open-cmdk" title="Быстрые команды">⌘ K <span>Команды</span></button>
       </div>
     </header>
+    <div class="system-tools view-section" data-view="system">
+      <button type="button" class="secondary" id="copy-handoff">В другой ИИ</button>
+      <button type="button" class="secondary" id="toggle-notify" aria-pressed="true">Уведомления</button>
+    </div>
+    <div class="system-tabs view-section" data-view="system" aria-label="Разделы системы">
+      <a href="#workflow" data-pane="workflow">Архитектура</a>
+      <a href="#efficiency" data-pane="efficiency">Аудит</a>
+      <a href="#dify" data-pane="dify">Dify</a>
+      <a href="#telegram" data-pane="telegram">Telegram</a>
+    </div>
 
     <div class="error" id="notice" role="status" hidden></div>
 
-    <section class="metrics" aria-label="Ключевые показатели">
+    <section class="view-section panel" data-view="setup" id="setup"><div id="jarvis-setup-mount"></div></section>
+
+    <section class="view-section" data-view="decisions" id="decisions"><div id="jarvis-decisions"></div></section>
+
+    <section class="home-view view-section" data-view="overview" id="overview">
+      <div class="hero portfolio-hero">
+        <div class="hero-copy">
+          <div class="hero-kicker"><span class="signal"></span> J.A.R.V.I.S. / CONTROL ROOM</div>
+          <h1>Управление проектами</h1>
+          <p>Реестр, паспорта и следующие шаги по каждому проекту.</p>
+          <div class="hero-actions"><a class="hero-secondary" id="registry-link" hidden target="_blank" rel="noopener noreferrer">Открыть Реестр ↗</a></div>
+        </div>
+        <div class="hero-instrument"><svg class="reactor" viewBox="0 0 420 420" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+ <radialGradient id="core-glow"><stop stop-color="#c5ffff"/><stop offset=".15" stop-color="#65e9ff"/><stop offset=".42" stop-color="#127caa" stop-opacity=".6"/><stop offset="1" stop-color="#0c4563" stop-opacity="0"/></radialGradient>
+ <linearGradient id="ring-light" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c3faff"/><stop offset=".48" stop-color="#40d9ff"/><stop offset="1" stop-color="#18759f"/></linearGradient>
+ <filter id="soft-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<g fill="none" stroke="#398fae" stroke-width="1">
+ <circle cx="210" cy="210" r="199" opacity=".35" stroke-dasharray="2 5"/>
+ <circle cx="210" cy="210" r="185" opacity=".35"/>
+ <path d="M0 210h35m350 0h35M210 0v24m0 372v24" opacity=".6"/>
+ <g><path d="M210.00 33.00 L210.00 42.00" opacity="0.8"/><path d="M219.26 33.24 L219.05 37.24" opacity="0.32"/><path d="M228.50 33.97 L228.08 37.95" opacity="0.32"/><path d="M237.69 35.18 L237.06 39.13" opacity="0.32"/><path d="M246.80 36.87 L245.97 40.78" opacity="0.32"/><path d="M255.81 39.03 L253.48 47.72" opacity="0.8"/><path d="M264.70 41.66 L263.46 45.47" opacity="0.32"/><path d="M273.43 44.76 L272.00 48.49" opacity="0.32"/><path d="M281.99 48.30 L280.37 51.96" opacity="0.32"/><path d="M290.36 52.29 L288.54 55.86" opacity="0.32"/><path d="M298.50 56.71 L294.00 64.51" opacity="0.8"/><path d="M306.40 61.56 L304.22 64.91" opacity="0.32"/><path d="M314.04 66.80 L311.69 70.04" opacity="0.32"/><path d="M321.39 72.45 L318.87 75.55" opacity="0.32"/><path d="M328.44 78.46 L325.76 81.44" opacity="0.32"/><path d="M335.16 84.84 L328.79 91.21" opacity="0.8"/><path d="M341.54 91.56 L338.56 94.24" opacity="0.32"/><path d="M347.55 98.61 L344.45 101.13" opacity="0.32"/><path d="M353.20 105.96 L349.96 108.31" opacity="0.32"/><path d="M358.44 113.60 L355.09 115.78" opacity="0.32"/><path d="M363.29 121.50 L355.49 126.00" opacity="0.8"/><path d="M367.71 129.64 L364.14 131.46" opacity="0.32"/><path d="M371.70 138.01 L368.04 139.63" opacity="0.32"/><path d="M375.24 146.57 L371.51 148.00" opacity="0.32"/><path d="M378.34 155.30 L374.53 156.54" opacity="0.32"/><path d="M380.97 164.19 L372.28 166.52" opacity="0.8"/><path d="M383.13 173.20 L379.22 174.03" opacity="0.32"/><path d="M384.82 182.31 L380.87 182.94" opacity="0.32"/><path d="M386.03 191.50 L382.05 191.92" opacity="0.32"/><path d="M386.76 200.74 L382.76 200.95" opacity="0.32"/><path d="M387.00 210.00 L378.00 210.00" opacity="0.8"/><path d="M386.76 219.26 L382.76 219.05" opacity="0.32"/><path d="M386.03 228.50 L382.05 228.08" opacity="0.32"/><path d="M384.82 237.69 L380.87 237.06" opacity="0.32"/><path d="M383.13 246.80 L379.22 245.97" opacity="0.32"/><path d="M380.97 255.81 L372.28 253.48" opacity="0.8"/><path d="M378.34 264.70 L374.53 263.46" opacity="0.32"/><path d="M375.24 273.43 L371.51 272.00" opacity="0.32"/><path d="M371.70 281.99 L368.04 280.37" opacity="0.32"/><path d="M367.71 290.36 L364.14 288.54" opacity="0.32"/><path d="M363.29 298.50 L355.49 294.00" opacity="0.8"/><path d="M358.44 306.40 L355.09 304.22" opacity="0.32"/><path d="M353.20 314.04 L349.96 311.69" opacity="0.32"/><path d="M347.55 321.39 L344.45 318.87" opacity="0.32"/><path d="M341.54 328.44 L338.56 325.76" opacity="0.32"/><path d="M335.16 335.16 L328.79 328.79" opacity="0.8"/><path d="M328.44 341.54 L325.76 338.56" opacity="0.32"/><path d="M321.39 347.55 L318.87 344.45" opacity="0.32"/><path d="M314.04 353.20 L311.69 349.96" opacity="0.32"/><path d="M306.40 358.44 L304.22 355.09" opacity="0.32"/><path d="M298.50 363.29 L294.00 355.49" opacity="0.8"/><path d="M290.36 367.71 L288.54 364.14" opacity="0.32"/><path d="M281.99 371.70 L280.37 368.04" opacity="0.32"/><path d="M273.43 375.24 L272.00 371.51" opacity="0.32"/><path d="M264.70 378.34 L263.46 374.53" opacity="0.32"/><path d="M255.81 380.97 L253.48 372.28" opacity="0.8"/><path d="M246.80 383.13 L245.97 379.22" opacity="0.32"/><path d="M237.69 384.82 L237.06 380.87" opacity="0.32"/><path d="M228.50 386.03 L228.08 382.05" opacity="0.32"/><path d="M219.26 386.76 L219.05 382.76" opacity="0.32"/><path d="M210.00 387.00 L210.00 378.00" opacity="0.8"/><path d="M200.74 386.76 L200.95 382.76" opacity="0.32"/><path d="M191.50 386.03 L191.92 382.05" opacity="0.32"/><path d="M182.31 384.82 L182.94 380.87" opacity="0.32"/><path d="M173.20 383.13 L174.03 379.22" opacity="0.32"/><path d="M164.19 380.97 L166.52 372.28" opacity="0.8"/><path d="M155.30 378.34 L156.54 374.53" opacity="0.32"/><path d="M146.57 375.24 L148.00 371.51" opacity="0.32"/><path d="M138.01 371.70 L139.63 368.04" opacity="0.32"/><path d="M129.64 367.71 L131.46 364.14" opacity="0.32"/><path d="M121.50 363.29 L126.00 355.49" opacity="0.8"/><path d="M113.60 358.44 L115.78 355.09" opacity="0.32"/><path d="M105.96 353.20 L108.31 349.96" opacity="0.32"/><path d="M98.61 347.55 L101.13 344.45" opacity="0.32"/><path d="M91.56 341.54 L94.24 338.56" opacity="0.32"/><path d="M84.84 335.16 L91.21 328.79" opacity="0.8"/><path d="M78.46 328.44 L81.44 325.76" opacity="0.32"/><path d="M72.45 321.39 L75.55 318.87" opacity="0.32"/><path d="M66.80 314.04 L70.04 311.69" opacity="0.32"/><path d="M61.56 306.40 L64.91 304.22" opacity="0.32"/><path d="M56.71 298.50 L64.51 294.00" opacity="0.8"/><path d="M52.29 290.36 L55.86 288.54" opacity="0.32"/><path d="M48.30 281.99 L51.96 280.37" opacity="0.32"/><path d="M44.76 273.43 L48.49 272.00" opacity="0.32"/><path d="M41.66 264.70 L45.47 263.46" opacity="0.32"/><path d="M39.03 255.81 L47.72 253.48" opacity="0.8"/><path d="M36.87 246.80 L40.78 245.97" opacity="0.32"/><path d="M35.18 237.69 L39.13 237.06" opacity="0.32"/><path d="M33.97 228.50 L37.95 228.08" opacity="0.32"/><path d="M33.24 219.26 L37.24 219.05" opacity="0.32"/><path d="M33.00 210.00 L42.00 210.00" opacity="0.8"/><path d="M33.24 200.74 L37.24 200.95" opacity="0.32"/><path d="M33.97 191.50 L37.95 191.92" opacity="0.32"/><path d="M35.18 182.31 L39.13 182.94" opacity="0.32"/><path d="M36.87 173.20 L40.78 174.03" opacity="0.32"/><path d="M39.03 164.19 L47.72 166.52" opacity="0.8"/><path d="M41.66 155.30 L45.47 156.54" opacity="0.32"/><path d="M44.76 146.57 L48.49 148.00" opacity="0.32"/><path d="M48.30 138.01 L51.96 139.63" opacity="0.32"/><path d="M52.29 129.64 L55.86 131.46" opacity="0.32"/><path d="M56.71 121.50 L64.51 126.00" opacity="0.8"/><path d="M61.56 113.60 L64.91 115.78" opacity="0.32"/><path d="M66.80 105.96 L70.04 108.31" opacity="0.32"/><path d="M72.45 98.61 L75.55 101.13" opacity="0.32"/><path d="M78.46 91.56 L81.44 94.24" opacity="0.32"/><path d="M84.84 84.84 L91.21 91.21" opacity="0.8"/><path d="M91.56 78.46 L94.24 81.44" opacity="0.32"/><path d="M98.61 72.45 L101.13 75.55" opacity="0.32"/><path d="M105.96 66.80 L108.31 70.04" opacity="0.32"/><path d="M113.60 61.56 L115.78 64.91" opacity="0.32"/><path d="M121.50 56.71 L126.00 64.51" opacity="0.8"/><path d="M129.64 52.29 L131.46 55.86" opacity="0.32"/><path d="M138.01 48.30 L139.63 51.96" opacity="0.32"/><path d="M146.57 44.76 L148.00 48.49" opacity="0.32"/><path d="M155.30 41.66 L156.54 45.47" opacity="0.32"/><path d="M164.19 39.03 L166.52 47.72" opacity="0.8"/><path d="M173.20 36.87 L174.03 40.78" opacity="0.32"/><path d="M182.31 35.18 L182.94 39.13" opacity="0.32"/><path d="M191.50 33.97 L191.92 37.95" opacity="0.32"/><path d="M200.74 33.24 L200.95 37.24" opacity="0.32"/></g>
+ <circle cx="210" cy="210" r="153" opacity=".55"/>
+ <circle cx="210" cy="210" r="145" opacity=".3"/>
+</g>
+<g fill="none" stroke="url(#ring-light)">
+ <circle cx="210" cy="210" r="136" stroke-width="9" stroke-dasharray="155 15 70 15" transform="rotate(-88 210 210)" opacity=".18" filter="url(#soft-glow)"/>
+ <circle cx="210" cy="210" r="136" stroke-width="5" stroke-dasharray="155 15 70 15" transform="rotate(-88 210 210)"/>
+ <circle cx="210" cy="210" r="125" stroke-width="1" opacity=".65"/>
+ <circle cx="210" cy="210" r="112" stroke-width="10" stroke-dasharray="200 35" transform="rotate(-25 210 210)" opacity=".65"/>
+ <circle cx="210" cy="210" r="101" stroke-width="1.5" opacity=".65"/>
+ <circle cx="210" cy="210" r="88" stroke-width="2" stroke-dasharray="4 5" opacity=".65"/>
+ <circle cx="210" cy="210" r="75" stroke-width="3" stroke-dasharray="112 45" transform="rotate(-20 210 210)"/>
+ <path d="M210 151 261 240 159 240Z" stroke-width="2.5"/>
+ <path d="M210 164 249 233 171 233Z" stroke-width="1" opacity=".7"/>
+</g>
+<circle cx="210" cy="210" r="64" fill="url(#core-glow)"/>
+<circle cx="210" cy="210" r="5" fill="#c6ffff"/>
+</svg></div>
+      </div>
+      <div class="daily-panels">
+        <details class="daily-panel daily-collapsible" id="focus-collapse"><summary class="daily-heading"><h2>Фокус дня</h2><span id="focus-count"></span><span class="collapse-chevron" aria-hidden="true">⌄</span></summary><div id="focus-list"></div><p class="daily-hint">Добавляйте проекты кнопкой «В фокус».</p></details>
+        <details class="daily-panel daily-collapsible" id="waiting-collapse"><summary class="daily-heading"><h2>Ожидаю ответа</h2><span id="waiting-count"></span><span class="collapse-chevron" aria-hidden="true">⌄</span></summary><div id="waiting-list"></div><p class="daily-hint">Ожидания добавляются в карточках проектов.</p></details>
+      </div>
+      <div class="portfolio-heading"><div><div class="eyebrow">ПОРТФЕЛЬ</div><h2>Проекты <span id="project-count"></span></h2></div><span id="portfolio-date" class="portfolio-date"></span></div>
+      <div class="portfolio-tools">
+        <label class="project-search"><span class="sr-only">Поиск проектов</span><input id="project-search" type="search" placeholder="Поиск по проектам"></label>
+        <div class="portfolio-controls"><label class="sort-label">Порядок <select id="project-sort"><option value="priority">По приоритету</option><option value="manual">Вручную</option></select></label><label class="deferred-toggle"><input type="checkbox" id="show-deferred"> Отложенные</label>
+        <button type="button" class="secondary" id="refresh-projects">Обновить из Google</button></div>
+      </div>
+      <p id="portfolio-message" class="portfolio-message" role="status" hidden></p>
+      <div id="project-grid" class="project-grid" aria-live="polite"><p>Загрузка Реестра…</p></div>
+    </section>
+
+    <dialog id="waiting-editor" class="project-editor">
+      <form id="waiting-form">
+        <h2 id="waiting-title">Ожидание ответа</h2>
+        <label>Что ожидаем<input id="waiting-what" required maxlength="240"></label>
+        <label>От кого<input id="waiting-who" maxlength="240" placeholder="Если известно"></label>
+        <label>Ожидаем с<input id="waiting-since" type="date"></label>
+        <label>Проверить снова<input id="waiting-followup" type="date"></label>
+        <p id="waiting-error" role="status"></p>
+        <div class="editor-actions"><button type="button" class="secondary" id="waiting-cancel">Отмена</button><button type="submit" class="primary">Сохранить</button></div>
+      </form>
+    </dialog>
+    <dialog id="project-editor" class="project-editor">
+      <form id="project-edit-form">
+        <h2 id="edit-title">Настроить проект</h2>
+        <label>Личный приоритет<select id="edit-priority"><option value="">Не задан</option><option value="high">Высокий</option><option value="medium">Средний</option><option value="low">Низкий</option></select></label>
+        <label>Закрепление<select id="edit-pin"><option value="none">Обычный</option><option value="top">Закрепить сверху</option><option value="bottom">Закрепить снизу</option></select></label>
+        <label>Личный этап<input id="edit-stage" maxlength="500" placeholder="Использовать этап Реестра"></label>
+        <label>Моя задача<textarea id="edit-task" maxlength="500" rows="3" placeholder="Использовать подсказку"></textarea></label>
+        <p id="edit-error" role="status"></p>
+        <div class="editor-actions"><button type="button" class="secondary" id="edit-cancel">Отмена</button><button type="submit" class="primary">Сохранить</button></div>
+      </form>
+    </dialog>
+
+    <section class="view-section panel telegram-workspace" id="telegram" data-view="telegram">
+      <div class="section-head">
+        <div><div class="eyebrow">РАБОЧАЯ ПЕРЕПИСКА</div><h2>Telegram</h2></div>
+        <button type="button" class="secondary" id="tg-refresh">Обновить</button>
+      </div>
+      <div class="tg-route">
+        <strong>Collector</strong><span>→</span><strong>Antigravity · анализ</strong><span>→</span>
+        <strong>Codex · координация</strong><span>→</span><strong>Согласование</strong>
+      </div>
+      <div class="tg-stats">
+        <article><small>Последний сбор</small><b id="tg-collection">—</b><span id="tg-time"></span></article>
+        <article><small>Ожидают анализа</small><b id="tg-pending">—</b></article>
+        <article><small>Предложения Antigravity</small><b id="tg-reviewed">—</b></article>
+        <article><small>CLI Antigravity</small><b id="tg-cli">—</b></article>
+      </div>
+      <p class="muted" id="tg-auth-note">Для анализа нужен вход в Antigravity. Статус входа проверяется при запуске.</p>
+      <div class="top-actions">
+        <button type="button" class="primary" id="tg-preview-btn">Подготовить 8 сообщений</button>
+        <button type="button" class="secondary" id="tg-review-btn" disabled>Проверка Codex</button>
+      </div>
+      <div id="tg-preview" hidden>
+        <h3>Проверка перед отправкой</h3>
+        <p>Эти фрагменты будут переданы Google Antigravity для анализа. Проверьте их на конфиденциальные данные. Автоматическое скрытие может пропустить часть сведений.</p>
+        <div id="tg-excerpts"></div>
+        <label class="tg-consent"><input type="checkbox" id="tg-consent"> Разрешаю отправить показанные фрагменты в Antigravity</label>
+        <button type="button" class="primary" id="tg-run" disabled>Запустить анализ</button>
+        <button type="button" class="secondary" id="tg-cancel">Отмена</button>
+      </div>
+      <div id="tg-review-preview" hidden>
+        <h3>Передача в Codex</h3>
+        <p>Показанные фрагменты и предложения будут отправлены OpenAI для независимой проверки.</p>
+        <div id="tg-review-items"></div>
+        <label class="tg-consent"><input type="checkbox" id="tg-review-consent"> Разрешаю отправить показанные данные в Codex</label>
+        <button type="button" class="primary" id="tg-review-run" disabled>Запустить проверку</button>
+        <button type="button" class="secondary" id="tg-review-cancel">Отмена</button>
+      </div>
+      <p id="tg-message" role="status" class="muted"></p>
+      <h3>Последние предложения</h3>
+      <p class="muted">Решения сохраняются локально. Изменения в Google и Trello здесь не публикуются.</p>
+      <div id="tg-proposals"></div>
+    </section>
+
+    <section class="view-section metrics" aria-label="Ключевые показатели" data-view="system">
       <article class="kpi-health">
         <span>Здоровье системы</span>
         <strong id="kpi-health">—</strong>
@@ -67,7 +215,7 @@
       </article>
     </section>
 
-    <section class="panel workflow" id="workflow">
+    <section class="view-section panel workflow" id="workflow" data-view="system">
       <div class="panel-head workflow-header">
         <div>
           <div class="eyebrow">АРХИТЕКТУРА И ТРАССИРОВКА</div>
@@ -158,7 +306,7 @@
       </div>
     </section>
 
-    <div class="workspace" id="runs">
+    <div class="view-section workspace" id="runs" data-view="runs">
       <section class="panel trace">
         <div class="panel-head">
           <div><div class="eyebrow">ХОД РАБОТЫ</div><h2>Журнал сессий</h2></div>
@@ -187,7 +335,7 @@
       </section>
     </div>
 
-    <section class="deck-grid" id="deck" aria-label="Пульт управления и устройства">
+    <section class="view-section deck-grid" id="deck" aria-label="Пульт управления и устройства" data-view="devices">
       <div class="panel deck-devices" id="devices">
         <div class="section-head">
           <div><div class="eyebrow">ПАРК УСТРОЙСТВ</div><h2>Устройства</h2></div>
@@ -250,7 +398,7 @@
       </div>
     </section>
 
-    <section class="panel efficiency-panel" id="efficiency">
+    <section class="view-section panel efficiency-panel" id="efficiency" data-view="system">
       <div class="panel-head">
         <div>
           <div class="eyebrow">EFFICIENCY AUDITOR · ИНСТРУМЕНТЫ НАСТРОЙКИ</div>
@@ -313,7 +461,20 @@
       </div>
     </section>
 
-    <section class="agents" id="agents">
+    <section class="view-section panel" id="dify" style="padding:24px; margin-bottom:24px" data-view="system">
+      <div class="section-head">
+        <div><div class="eyebrow">ВИЗУАЛЬНЫЕ ПРОЦЕССЫ</div><h2>Dify Workflows</h2></div>
+      </div>
+      <p>Редактор процессов работает в отдельном локальном экземпляре Dify.</p>
+      <p class="muted" id="dify-status" role="status">Статус ещё не проверен.</p>
+      <div class="top-actions">
+        <button type="button" class="secondary" id="dify-check">Проверить соединение</button>
+        <a class="primary" id="dify-open" hidden target="_blank" rel="noopener noreferrer">Открыть Dify ↗</a>
+        <a class="secondary" href="https://docs.dify.ai/en/self-host/deploy/quick-start/docker-compose" target="_blank" rel="noopener noreferrer">Установка Dify ↗</a>
+      </div>
+    </section>
+
+    <section class="view-section agents" id="agents" data-view="agents">
       <div class="section-head">
         <div><div class="eyebrow">РОЛИ J.A.R.V.I.S.</div><h2>Агенты и инструкции</h2></div>
         <span class="muted" id="agent-count"></span>
@@ -321,7 +482,7 @@
       <div class="agent-grid" id="agent-grid"></div>
     </section>
 
-    <footer>J.A.R.V.I.S. Control <span>·</span> Europe/Kyiv <span>·</span> Live-обновление каждые 2 сек</footer>
+
   </main>
 
   <dialog id="handoff-modal">

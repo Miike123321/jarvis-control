@@ -1,0 +1,2 @@
+# Project intake draft
+Pure plan only. A new project starts with short questions for problem, goal, owner, scope in/out; unclear metrics, deadlines and participants remain questions. Existing role mapping proposes requirements, product, roadmap and only specifically needed artifacts. A revision hash and explicit trusted owner review are required prior to execution. This module does not create a Google Doc, Trello card, Miro board or production task. `python3 -m unittest -v test_project_intake.py`.

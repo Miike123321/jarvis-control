@@ -24,3 +24,17 @@ cdp-env/
 
 # Temporary / nested export folders
 _github_public/
+
+# Never commit local project snapshots or credentials
+.jarvis-project-workspace/
+.jarvis-telegram/
+Obsidian-RAM/
+project-portfolio.json
+project-discussions.json
+portfolio-preferences.json
+*-assets/
+WORK_STATUS_*.md
+PRODUCT_BACKLOG.md
+.env.*
+*.session
+*.session-journal

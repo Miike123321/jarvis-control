@@ -1,0 +1,2 @@
+# Presentation storyboard — staged
+Local draft data only, no Google Drive, no model or Slides calls. Stable slide IDs, revision-aware editing of exactly one slide, history, explicit approval of the current revision, selected-slide generation plan only after approval. Real model generation and Drive writeback remain unimplemented; integration must protect local draft database and authorize explicit edits, verify actual cloud file and not overwrite unselected slides. `python3 -m unittest -v test_storyboard.py`.

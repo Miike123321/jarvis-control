@@ -445,3 +445,15 @@ pre { max-height: 30vh; overflow: auto; font-size: 12px; white-space: pre-wrap; 
   .agent-grid, #dev-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { :root { scroll-behavior: auto; } .workflow-pulse { animation: none; } }
+
+.telegram-workspace { padding: 24px; margin: 18px 0 24px; scroll-margin-top: 16px; }
+.tg-route, .tg-stats, .tg-consent { display: flex; align-items: center; gap: 12px; }
+.tg-route { flex-wrap: wrap; padding: 12px 0; color: var(--muted, #91a2b5); }
+.tg-route strong { color: inherit; border: 1px solid #43546b; border-radius: 8px; padding: 7px 10px; }
+.tg-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); margin: 12px 0; }
+.tg-stats article, .tg-item { border: 1px solid #40516a; border-radius: 10px; padding: 12px; }
+.tg-stats small, .tg-stats b, .tg-stats span { display: block; }
+.tg-stats b { font-size: 1.3rem; margin: 5px 0; }
+.tg-item { margin: 8px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.tg-consent { margin: 14px 0; }
+#tg-preview { margin-top: 16px; border-top: 1px solid #40516a; padding-top: 12px; }

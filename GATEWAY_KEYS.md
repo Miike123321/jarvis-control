@@ -1,0 +1,3 @@
+# Gateway local keys — staged module
+
+This module issues its own local client keys; they are not OpenAI, Google, or Anthropic keys. The original token is returned once. A private SQLite database stores only a SHA-256 digest, named client, permitted provider/model routes, optional expiration, rate cap and revocation state. Authorize is atomic. No upstream inference, public socket, OAuth export or raw payload logging is implemented. The caller must use only loopback and separately verify a permitted subscription route before any upstream request. Test with `python3 -m unittest -v test_gateway_keys.py`. Before production activation, independent security review, DB path ownership checks, explicit model entitlement and integration tests are required.
