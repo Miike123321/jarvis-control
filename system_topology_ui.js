@@ -1,8 +1,8 @@
 "use strict";
 (()=>{
  const root=document.getElementById("system-live-topology");if(!root)return;
- const labels={online:"В сети",offline:"Не в сети",partial:"Частично / проверка",blocked:"Остановлен",running:"В работе",optional:"Не требуется"};
- const lanes=[["ТОЧКИ ВХОДА",["control","gateway","watch","telegram"]],["МОДЕЛИ",["qwen","codex","gemini"]],["КОНВЕЙЕР И КОНТРОЛЬ",["roles","quality","efficiency"]],["ИСТОЧНИКИ И ИНСТРУМЕНТЫ",["dot","drive","sheets","docs","freefall","chrome","dify"]]];
+ const labels={online:"В сети",offline:"Не в сети",partial:"Частично / проверка",blocked:"Ограничен / блокировка",running:"В работе",optional:"Не требуется",ready:"Готов локально",unknown:"Не подтверждено"};
+ const lanes=[["ТОЧКИ ВХОДА",["control","gateway","watch","telegram"]],["МОДЕЛИ",["qwen","codex","gemini"]],["КОНВЕЙЕР И КОНТРОЛЬ",["roles","quality","efficiency"]],["ИСТОЧНИКИ И ИНСТРУМЕНТЫ",["dot","drive","sheets","docs","freefall","desktop-commander","chrome","dify"]]];
  const e=(tag,cls,txt)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(txt!==undefined)a.textContent=String(txt);return a};
  let busy=false,checking=false,last=null;
  function render(d){

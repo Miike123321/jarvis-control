@@ -12,3 +12,7 @@
 @media(max-width:1150px){.topology-board{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:620px){.topology-board{grid-template-columns:1fr}}
 
 .topology-catalogs{display:grid;gap:8px}.topology-catalog{padding:12px;border:1px solid #284554;border-radius:10px;background:#0e1b28}.topology-catalog summary{cursor:pointer;font-weight:600;color:#7edbf2;min-height:26px}.topology-catalog p{font-size:12px}.topology-plugin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px}.topology-plugin{display:grid;gap:4px;background:#122331;border:1px solid #29404d;padding:10px;border-radius:8px;font-size:12px}.topology-plugin span{font-size:11px}
+
+/* Distinguish local readiness from verified connections. */
+.topology-card.ready .topology-badge{color:#6cc9ec;border-color:#3b7b9a}
+.topology-card.unknown .topology-badge{color:#a2a9b9;border-color:#545d6d}

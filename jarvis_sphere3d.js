@@ -235,8 +235,117 @@
   function queueScan(){if(scheduled)return;scheduled=true;global.requestAnimationFrame(scan)}
   scan();const observer=new MutationObserver(queueScan);observer.observe(document.body,{childList:true,subtree:true});document.addEventListener("visibilitychange",()=>{if(document.hidden&&frame){global.cancelAnimationFrame(frame);frame=0;}else queueScan()});media?.addEventListener?.("change",()=>{if(media.matches&&frame){global.cancelAnimationFrame(frame);frame=0;}queueScan()});
  }
+
+ // Startup is opt-in and consumes read-only topology. A partial/failed probe
+ // never becomes "online"; the art is intentionally decorative.
+ const bootNodes=[
+  ["control","Control"],["gateway","Gateway"],["watch","Watch"],["telegram","Пятница · Telegram"],["qwen","Qwen · локально"],
+  ["codex","Codex"],["gemini","Gemini"],["roles","Ролевой конвейер"],["quality","Независимый контроль"],
+  ["dot","Dot"],["drive","Google Drive"],["sheets","Google Sheets"],["docs","Google Docs"],["chrome","Chrome CDP"],["freefall","Freefall"],["desktop-commander","Desktop Commander"],["efficiency","Эффективность"],["dify","Dify · опционально"]
+ ];
+ const bootCore=["control","gateway","watch","telegram","qwen","roles"];
+ function summarizeBoot(raw,now=Date.now()){
+  const checked=typeof raw?.checked_at==="number"?(raw.checked_at>1e12?raw.checked_at:raw.checked_at*1000):Date.parse(raw?.checked_at);
+  const fresh=Number.isFinite(checked)&&checked<=now+10000&&now-checked<=60000&&Array.isArray(raw?.nodes);
+  const map=new Map(fresh?raw.nodes.filter(x=>x&&typeof x.id==="string").map(x=>[x.id,x]):[]);
+  const classify=state=>["online","connected","running"].includes(state)?"online":["ready","verified","ok"].includes(state)?"ready":["offline","not_connected","stopped","disabled","unconfigured","unavailable"].includes(state)?"offline":["blocked","failed","error"].includes(state)?"blocked":state==="optional"?"optional":["partial","degraded","waiting","configured","installed"].includes(state)?"partial":"unknown";
+  const rows=bootNodes.map(([id,label])=>({id,label,state:classify((map.get(id)||(id==="desktop-commander"?map.get("dc"):null))?.state)}));
+  const coreReady=bootCore.every(id=>{const state=rows.find(x=>x.id===id).state;return state==="online"||(["control","roles","qwen"].includes(id)&&state==="ready")});
+  return {fresh,checked:fresh?checked:null,rows,coreReady,online:rows.filter(x=>x.state==="online").length,ready:rows.filter(x=>x.state==="ready").length,attention:rows.filter(x=>!["online","ready","optional"].includes(x.state)).length};
+ }
+ function drawAssembly(ctx,t,progress){
+  const p=clamp(progress,0,1),settle=1-Math.pow(1-p,3),transform=rotation(.48,.68+t*.115,-.19+t*.016);
+  ctx.clearRect(0,0,W,H);
+  if(p>.55){ctx.globalAlpha=clamp((p-.55)/.45,0,1);render(ctx,t,"unknown");ctx.globalAlpha=1}
+  if(p>=1)return;
+  ctx.globalAlpha=1-p*p;
+  const projected=data.nodes.map((n,i)=>{
+   const a=project(transform(n.p)),theta=random(i+700)*TAU,dist=(1-settle)*(62+random(i*11+5)*120);
+   return {x:a.x+Math.cos(theta+t*.25)*dist,y:a.y+Math.sin(theta+t*.25)*dist,z:a.z};
+  });
+  ctx.strokeStyle="rgba(255,187,97,.43)";ctx.lineWidth=.6;ctx.beginPath();
+  for(const e of data.edges){if(random(e.a*100+e.b)>(p*.86+.13))continue;const a=projected[e.a],b=projected[e.b];line(ctx,a.x,a.y,b.x,b.y)}
+  ctx.stroke();
+  for(let i=0;i<projected.length;i++){const a=projected[i];circle(ctx,a.x,a.y,1.1+.8*random(i*11),i%9===0?"rgba(120,231,237,.8)":"rgba(255,207,124,.82)")}
+  circle(ctx,CX,CY,14+94*p,null,"rgba(255,204,128,.55)",.9);ctx.globalAlpha=1;
+ }
+ function bootAnimation(){
+  const url=new URL(location.href);
+  if(url.searchParams.get("boot")!=="1"||(url.hash&&url.hash!=="#overview"))return;
+  const el=(tag,cls,text)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x};
+  const overlay=el("section","jarvis-boot"),oldFocus=document.activeElement;
+  overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");overlay.setAttribute("aria-label","Запуск JARVIS");
+  const header=el("header","jb-header"),title=el("div","jb-title");
+  title.append(el("p","jb-kicker","J.A.R.V.I.S.  /  INITIALIZATION"),el("h1","","Сборка системы"));
+  const skip=el("button","jb-skip","Перейти к панели →");skip.type="button";header.append(title,skip);
+  const stage=el("div","jb-stage"),visual=el("div","jb-visual"),sphere=el("canvas","jb-sphere"),fallback=el("div","jb-fallback","J.A.R.V.I.S.");
+  sphere.width=800;sphere.height=600;sphere.setAttribute("aria-hidden","true");
+  visual.append(sphere,fallback);const companion=el("div","jb-friday");companion.append(el("span","jb-friday-core"),el("small","","FRIDAY"));visual.append(companion);
+  const state=el("div","jb-state","Проверяем реальные сервисы…"),meter=el("div","jb-track"),bar=el("div","jb-bar");
+  state.setAttribute("role","status");meter.setAttribute("aria-hidden","true");meter.append(bar);visual.append(state,meter);
+  const panel=el("section","jb-panel"),grid=el("div","jb-grid"),stamp=el("p","jb-stamp","Ожидание ответа Control");
+  panel.append(el("p","jb-kicker","LIVE  /  SERVICE CHECK"),el("h2","","Подключения"),grid,stamp);
+  stage.append(visual,panel);overlay.append(header,stage,el("footer","jb-footer","Сфера — визуализация запуска. Статусы — проверка локальных сервисов; ограничения не скрыты."));
+  document.body.append(overlay);document.body.classList.add("jarvis-boot-active");
+  const inertNodes=[...document.body.children].filter(x=>x!==overlay&&["MAIN","ASIDE"].includes(x.tagName)).map(x=>[x,x.inert]);
+  for(const [x] of inertNodes)x.inert=true;
+  skip.focus({preventScroll:true});
+  const media=global.matchMedia?.("(prefers-reduced-motion: reduce)"),ctx=sphere.getContext("2d");
+  if(!ctx){sphere.hidden=true;fallback.hidden=false}else fallback.hidden=true;
+  let model=summarizeBoot(null),done=false,closing=false,frame=0,lastPaint=0,request=null;
+  const started=performance.now(),MIN=media?.matches?700:3200,MAX=12000,statusLabels={online:"В сети",ready:"Готов локально",blocked:"Заблокирован",optional:"Не требуется",offline:"Не в сети",partial:"Ограничен / проверка",unknown:"Не подтверждён"};
+  function update(){
+   grid.replaceChildren();
+   for(const r of model.rows){const row=el("div","jb-service "+r.state);row.append(el("i","jb-light"),el("span","",r.label),el("small","",statusLabels[r.state]));grid.append(row)}
+   companion.dataset.status=model.rows.find(x=>x.id==="telegram")?.state||"unknown";
+   stamp.textContent=model.fresh?"Срез "+new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(model.checked)+" · "+model.online+" в сети · "+model.ready+" готово локально":"Свежий срез не подтверждён";
+  }
+  function cleanup(){
+   if(done)return;done=true;closing=false;global.cancelAnimationFrame(frame);clearInterval(pollTimer);clearInterval(tickTimer);clearTimeout(deadline);request?.abort();
+   window.removeEventListener("hashchange",hashChanged);document.removeEventListener("keydown",key);
+   overlay.remove();document.body.classList.remove("jarvis-boot-active");for(const [x,was] of inertNodes)x.inert=was;
+   const current=new URL(location.href);current.searchParams.delete("boot");if(!current.hash)current.hash="overview";
+   history.replaceState(history.state,"",current);if(oldFocus&&oldFocus!==document.body&&oldFocus.isConnected)oldFocus.focus({preventScroll:true});
+  }
+  function finish(skipAnimation=false){
+   if(done||closing)return;closing=true;clearInterval(pollTimer);clearInterval(tickTimer);clearTimeout(deadline);request?.abort();
+   if(skipAnimation||media?.matches){cleanup();return}
+   state.textContent=model.coreReady?(model.attention?"Ядро готово · есть ограничения":"Ядро готово"):"Панель открывается · часть сервисов не подтверждена";
+   bar.style.width="100%";
+   const target=document.querySelector("#jarvis-orbit-home .jo-sphere3d"),a=sphere.getBoundingClientRect(),b=target?.getBoundingClientRect();
+   if(b&&b.width>10&&b.top<innerHeight&&b.bottom>0&&sphere.animate&&!sphere.hidden){
+    sphere.animate([{transform:"none"},{transform:"translate("+(b.left+b.width/2-a.left-a.width/2)+"px,"+(b.top+b.height/2-a.top-a.height/2)+"px) scale("+Math.min(b.width/a.width,b.height/a.height)+")"}],{duration:800,easing:"cubic-bezier(.32,.05,.15,1)",fill:"forwards"});
+   }
+   overlay.classList.add("jb-settle");setTimeout(cleanup,850);
+  }
+  function hashChanged(){if(location.hash&&location.hash!=="#overview")finish(true)}
+  function key(e){if(e.key==="Escape"){e.preventDefault();finish(true)}else if(e.key==="Tab"){e.preventDefault();skip.focus()}}
+  async function poll(){
+   if(done||closing||request)return;
+   const controller=new AbortController();request=controller;const timer=setTimeout(()=>controller.abort(),2800);
+   try{const r=await fetch("/api/system/topology",{cache:"no-store",signal:controller.signal});if(!r.ok)throw Error();const raw=await r.json();if(!done&&!closing){model=summarizeBoot(raw);update()}}
+   catch{if(!done&&!closing){model=summarizeBoot(null);update()}}
+   finally{clearTimeout(timer);if(request===controller)request=null}
+  }
+  function tick(){
+   if(done||closing)return;
+   const elapsed=performance.now()-started;
+   bar.style.width=Math.min(96,Math.round(elapsed/MAX*100))+"%";
+   if(model.coreReady){state.textContent=model.attention?"Ядро готово · часть подключений ограничена":"Ядро готово";if(elapsed>=MIN)finish()}
+   else state.textContent=model.fresh?"Инициализация · проверяем обязательные сервисы":"Ожидание свежего среза…";
+  }
+  function paint(now){
+   if(done)return;const t=(now-started)/1000;
+   if(!media?.matches&&now-lastPaint>38){lastPaint=now;if(ctx){ctx.setTransform(2,0,0,2,0,0);drawAssembly(ctx,t,clamp(t/2.3,0,1))}}
+   frame=global.requestAnimationFrame(paint);
+  }
+  update();skip.onclick=()=>finish(true);window.addEventListener("hashchange",hashChanged);document.addEventListener("keydown",key);
+  const pollTimer=setInterval(poll,2200),tickTimer=setInterval(tick,180),deadline=setTimeout(()=>finish(),MAX);
+  if(media?.matches&&ctx){ctx.setTransform(2,0,0,2,0,0);render(ctx,0,"unknown")}else frame=global.requestAnimationFrame(paint);
+  poll();
+ }
  function boot(){
-  miniBoot();
+  bootAnimation();miniBoot();
   const host=document.getElementById("jarvis-orbit-home");if(!host)return;
   let old=null;
   function scan(){
@@ -246,7 +355,7 @@
   }
   scan();const observer=new MutationObserver(scan);observer.observe(host,{subtree:true,childList:true});
  }
- const api={globe,rotate,project,norm,mix,ring,opacity,render};
+ const api={globe,rotate,project,norm,mix,ring,opacity,render,summarizeBoot,drawAssembly};
  if(typeof module==="object"&&module.exports)module.exports=api;
  if(typeof document!=="undefined"){
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();

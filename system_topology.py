@@ -1,12 +1,15 @@
 """Metadata-only live topology. No prompts, messages, tokens or project content."""
 from pathlib import Path
 from contextlib import closing
-import sqlite3,stat,os,time,json,threading
+import sqlite3,stat,os,time,json,threading,subprocess,shlex
 from setup_status import facts,find_cli,run_auth
 from model_execution import metrics
 LOCK=threading.Lock()
 LIMITS={}
 SOURCE_CHECKS={}
+PROBE_LOCK=threading.Lock()
+PROBE_LAST=0
+PROBE_TTL=300
 def qwen_status():
  try:
   from qwen_worker import health
@@ -48,8 +51,48 @@ def source_check(root,kind,project_id=None):
   r={"status":"connected","checked_at":time.time(),"count":n,"unit":unit}
  except Exception:r={"status":"blocked","checked_at":time.time()}
  SOURCE_CHECKS[key]=r;return r
-def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_fn=qwen_status,metrics_fn=metrics):
+def schedule_health_checks(root):
+ global PROBE_LAST
+ if not PROBE_LOCK.acquire(blocking=False):return
+ if time.time()-PROBE_LAST<PROBE_TTL:
+  PROBE_LOCK.release();return
+ PROBE_LAST=time.time()
+ def work():
+  try:
+   try:check_limits()
+   except Exception:pass
+   try:
+    from drive_oauth import status,check
+    if status(root).get("status") in ("configured_unverified","connected"):check(root)
+   except Exception:pass
+   try:
+    from source_read_oauth import status as read_status,passport_id
+    if read_status(root,"sheets")=="configured_unverified":source_check(root,"sheets")
+    if read_status(root,"docs")=="configured_unverified":
+     portfolio=json.loads((Path(root)/"project-portfolio.json").read_text())
+     for p in portfolio.get("projects",[]):
+      try:passport_id(p.get("passport"))
+      except ValueError:continue
+      source_check(root,"docs",p.get("id"));break
+   except Exception:pass
+  finally:PROBE_LOCK.release()
+ threading.Thread(target=work,daemon=True,name="jarvis-topology-probe").start()
+
+def dc_status():
+ try:
+  p=subprocess.run(["/bin/ps","-axo","command="],capture_output=True,text=True,timeout=2,check=False)
+  if p.returncode:return "unknown","Не удалось проверить локальный процесс"
+  def is_remote(line):
+   try:a=shlex.split(line)
+   except ValueError:return False
+   return bool(a and Path(a[0]).name=="node" and len(a)>=3 and "desktop-commander" in a[1].lower() and a[2]=="remote")
+  found=any(is_remote(x) for x in p.stdout.splitlines())
+  return ("ready","Локальный remote-процесс запущен; состояние серверной связи не подтверждено") if found else ("offline","Локальный remote-процесс не найден")
+ except (OSError,subprocess.TimeoutExpired):return "unknown","Процесс не проверен"
+
+def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_fn=qwen_status,metrics_fn=metrics,dc_fn=dc_status):
  root=Path(root);f=facts_fn(root);q=qwen_fn();m=metrics_fn(root);ff=ff or {}
+ if facts_fn is facts and qwen_fn is qwen_status and metrics_fn is metrics:schedule_health_checks(root)
  try:c=chrome()
  except Exception:c={}
  try:d=dify()
@@ -68,7 +111,7 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
   v=m.get(name,{})
   fresh=LIMITS.get("checked_at") and time.time()-LIMITS["checked_at"]<600
   limit=LIMITS.get(name,{}) if fresh else {}
-  st="running" if v.get("running") else "online" if limit.get("ready") else "blocked" if fresh and not limit.get("ready") else "partial"
+  st="running" if v.get("running") else "online" if limit.get("ready") else "blocked" if fresh and not limit.get("ready") else "unknown"
   detail=str(v.get("completed",0))+" реальных завершённых вызовов за 24ч"
   if fresh and name=="gemini" and limit.get("remaining_pct") is not None:detail+=" · резерв "+str(limit["remaining_pct"])+"%"
   elif not fresh:detail+=" · текущий лимит не проверен"
@@ -80,19 +123,24 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
   db=root/"intake.sqlite";st=db.lstat()
   if db.is_symlink() or not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:raise ValueError("private intake store required")
   cfg=WorkflowStore(db).info()["workflow"];rv=cfg["config"]["version"];enabled=sum(x["enabled"] for x in cfg["profiles"].values());total=len(cfg["profiles"])
-  add("roles","Ролевой конвейер","running" if intake.get("running") else "online" if enabled==total else "blocked","Версия "+str(rv)+", "+str(enabled)+"/"+str(total)+" ролей включены. "+str(sum(intake.values()))+" планов; запуск после утверждения.","#workflow")
+  add("roles","Ролевой конвейер","running" if intake.get("running") else "ready" if enabled==total else "blocked","Версия "+str(rv)+", "+str(enabled)+"/"+str(total)+" ролей включены. "+str(sum(intake.values()))+" планов; запуск после утверждения.","#workflow")
  except (ImportError,OSError,ValueError,sqlite3.Error):add("roles","Ролевой конвейер","partial","Маршрут или профили не подтверждены","#workflow")
- add("quality","Независимый контроль","partial","Gate активен в конвейере; результат принимается только после независимой проверки. Число вызовов не равно числу проверенных документов.","#runs")
+ try:
+  from quality_review import Gate
+  qs="ready" if callable(Gate) else "unknown"
+ except ImportError:qs="unknown"
+ add("quality","Независимый контроль",qs,"Gate доступен; проверка выполняется по задаче после подтверждения независимого провайдера.","#runs")
  ops=counts(root,"cloud-project-ops.sqlite","cloud_ops","status")
  from dot_work_status import read as dot_status
  dw=dot_status(root);dot_active=max(int(ops.get("running",0)),dw["active"])
  dot_known=dw["known"] or bool(ops.get("running",0))
  dot_label="Dot: "+str(dot_active)+" в работе" if dot_known else "Dot: нет свежего статуса прямой работы"
  if dw["tasks"]:dot_label+=" · "+", ".join(dw["tasks"])[:150]
- add("dot","Dot · облачные источники","running" if dot_active else "partial",""+dot_label+"; очередь: "+str(ops.get("queued",0))+" ждёт, "+str(ops.get("done",0))+" завершено","#runs")
+ add("dot","Dot · облачные источники","running" if dot_active else "ready" if dot_known else "unknown",""+dot_label+"; очередь: "+str(ops.get("queued",0))+" ждёт, "+str(ops.get("done",0))+" завершено","#runs")
  ds=f.get("drive","unknown")
- add("drive","Google Drive · сохранение","online" if ds=="connected" else "partial" if ds=="configured_unverified" else "offline","Только файлы приложения (drive.file); чтение источников отдельно","#overview")
- add("freefall","Freefall",service(ff.get("online")),"Установлен" if ff.get("installed") else "Не установлен","#deck")
+ add("drive","Google Drive · сохранение","online" if ds=="connected" else "unknown" if ds=="configured_unverified" else "blocked" if ds=="blocked" else "offline","Только файлы приложения (drive.file); чтение источников отдельно","#overview")
+ add("freefall","Freefall",service(ff.get("online")),"Сокет ответил" if ff.get("online") else "Установлен, но сокет не отвечает" if ff.get("installed") else "Не установлен","#deck")
+ dc,detail=dc_fn();add("desktop-commander","Desktop Commander",dc,detail,"#deck")
  add("chrome","Chrome CDP",service(c.get("online")),"Локальная проверка состояния браузера","#deck")
  add("dify","Dify · optional","online" if d.get("reachable") else "optional","Отдельный диагностический сервис, не требуется конвейеру","#dify")
  try:
@@ -105,7 +153,7 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
   for k,l in (("sheets","Google Sheets · чтение"),("docs","Google Docs · паспорт")):
    st=read_status(root,k);proof=SOURCE_CHECKS.get(k) if k=="sheets" else next((v for id,v in reversed(list(SOURCE_CHECKS.items())) if id.startswith("docs:")),None)
    ok=bool(st=="configured_unverified" and proof and proof.get("status")=="connected" and time.time()-proof.get("checked_at",0)<600)
-   add(k,l,"online" if ok else "partial" if st=="configured_unverified" else "offline",("Чтение подтверждено: "+str(proof["count"])+" "+proof["unit"]) if ok else "Отдельное разрешение чтения; проверяется по кнопке","#overview")
+   add(k,l,"online" if ok else "blocked" if st=="blocked" or (proof and proof.get("status")=="blocked" and time.time()-proof.get("checked_at",0)<600) else "unknown" if st=="configured_unverified" else "offline",("Чтение подтверждено: "+str(proof["count"])+" "+proof["unit"]) if ok else "Отдельное разрешение чтения; проверяется по кнопке","#overview")
  except (ImportError,OSError,ValueError):pass
  byid={x["id"]:x for x in nodes}
  edges=[]
@@ -121,7 +169,7 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
   edge(name,"quality","review","Независимая проверка другого провайдера")
  edge("control","roles","queue","Утверждённый конвейер проекта")
  edge("control","dot","queue","Локальная очередь облачных операций")
- for name in ("drive","sheets","docs","freefall","chrome","dify"):
+ for name in ("drive","sheets","docs","freefall","chrome","desktop-commander","dify"):
   edge("control",name,"integration","Изолированное подключение",byid.get(name,{}).get("state","partial"))
  edge("roles","efficiency","measurement","Оценка завершённой задачи")
  from plugin_inventory import snapshot as plugin_snapshot
