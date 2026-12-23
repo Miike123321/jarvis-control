@@ -73,6 +73,7 @@ class ExportTests(unittest.TestCase):
         from project_intake_runner import IntakeService
         def fake(job,*a,**k):
             d={"needs_owner":False,"issues":[]} if "Ты независимый строгий reviewer" in job.prompt else {"summary":"Draft","deliverables":["Example"],"questions":[],"sources":[]}
+            if '"qa_cases"' in job.prompt and "summary" in d:d["qa_cases"]=[{"kind":"acceptance","scenario":"Проверка нормального сценария","expected":"Результат принят","basis":"requirements"},{"kind":"negative","scenario":"Проверка отсутствующих данных","expected":"Показан вопрос","basis":"product"}]
             return {"status":"response_ready","response":json.dumps(d)}
         s=IntakeService(self.root/"intake.sqlite",self.root/"intake-queue.sqlite",runner=fake,verify=lambda r:r)
         v=s.create("intake1","Название: NOVA\nПроблема: Долгий поиск\nЦель: Ответ\nВладелец: PO\nВходит: Поиск\nНе входит: Заявки")
@@ -80,4 +81,7 @@ class ExportTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.s.intake("intake1",v["result_digest"],"docx")
         v=s.accept("intake1",v["plan"]["revision"],v["result_digest"]);ex=self.s.intake("intake1",v["result_digest"],"docx");self.s.drain();ex=self.s.view("intake:intake1",ex["id"])
         self.assertEqual(ex["state"],"ready");self.assertTrue(self.s.download("intake:intake1",ex["id"])[2].endswith(".docx"))
+        from zipfile import ZipFile
+        from io import BytesIO
+        with ZipFile(BytesIO(self.s.download("intake:intake1",ex["id"])[0])) as z:self.assertIn("Сценарии QA".encode(),z.read("word/document.xml"))
 if __name__=="__main__":unittest.main()

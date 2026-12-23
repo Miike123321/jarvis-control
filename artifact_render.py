@@ -91,6 +91,13 @@ def document(spec,path):
         for label,vals in [("Результаты",out.get("deliverables",[])),("Открытые вопросы",out.get("questions",[])),("Замечания контроля",out.get("issues",[]))]:
             if vals:doc.add_heading(label,2)
             for v in vals:doc.add_paragraph(v,style="List Bullet")
+        if out.get("qa_cases"):
+            doc.add_heading("Сценарии QA · проект тестов (не выполненные тесты)",2)
+            for case in out["qa_cases"]:
+                doc.add_heading("Критерий приёмки" if case["kind"]=="acceptance" else "Негативный сценарий",3)
+                doc.add_paragraph(case["scenario"])
+                doc.add_paragraph("Ожидается: "+case["expected"])
+                doc.add_paragraph("Основание: "+case["basis"])
         if out.get("graph"):
             g=out["graph"];doc.add_heading(g["title"],2);pic=Path(path).with_suffix(".graph.png");graph_image(g,pic);im=Image.open(pic);width=min(5.9,6.7*im.width/im.height);im.close();doc.add_picture(str(pic),width=DocInches(width));pic.unlink();
             for n in g["nodes"]:doc.add_paragraph(n["label"],style="List Bullet")

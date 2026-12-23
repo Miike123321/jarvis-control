@@ -195,4 +195,7 @@ def snapshot(root):
  counts={}
  for r in items:counts[r["status"]]=counts.get(r["status"],0)+1
  watch=sorted(items,key=lambda r:(r["status"] not in ("blocked","failed","needs_check","needs_approval","running","queued"),-r["updated"]))
- return {"counts":counts,"items":watch[:80],"warnings":warnings,"bounded_history":True,"updated":now}
+ shown=watch[:80]
+ from efficiency_auto import advise
+ advice=advise(root,shown,now)
+ return {"counts":counts,"items":shown,"warnings":warnings,"bounded_history":True,"updated":now,"efficiency":advice}

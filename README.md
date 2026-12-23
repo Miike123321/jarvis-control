@@ -270,3 +270,6 @@ https://<your-node>.tailXXXX.ts.net/mcp/<TOKEN>
 - `codex/agent`: official subscribed Codex CLI.
 - `gemini/agent`: official subscribed Gemini CLI.
 - `friday/agent`: network-denied local Qwen, no model API or subscription usage. Select the exact Friday scope when issuing a local client key. All routes are text-only, loopback, bounded and do not load your project/Telegram context automatically.
+
+### Live HUD, shared inference and executable roles
+On the home page, click the original animated gold JARVIS core to unfold live module cards, connections and local plugin catalogs. The System page includes the real versioned role editor, health and quota checks, source OAuth read checks, and an archive of the old static graph. The local Qwen worker serves Watch, Friday, project offline and Gateway through one network-denied model process; no model keys. Direct Sheets and Docs source reading requires separate read-only Google consent; other Drive sources still use approved connectors. Read [Qwen worker](QWEN_WORKER.md), [role workflow](ROLE_WORKFLOW.md), [source permissions](SOURCE_READ.md), and [automatic efficiency](EFFICIENCY_AUTO.md). Configuration/catalog presence is not live tool access.

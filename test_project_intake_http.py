@@ -23,9 +23,20 @@ class IntakeHTTPTests(unittest.TestCase):
       finally:e.close()
     try:
      self.assertEqual(req("/api/project-intake")[1]["runs"],[])
+     wf=req("/api/project-intake/workflow")[1]["workflow"]["config"]
+     config={"version":wf["version"],"digest":wf["digest"],"handoff":"po_then_ba","focus":wf["focus"]}
+     self.assertEqual(req("/api/project-intake/workflow/save",config,False)[0],403)
+     self.assertEqual(req("/api/project-intake/workflow/save",config|{"raw_instructions":"not allowed"})[0],400)
+     updated=req("/api/project-intake/workflow/save",config)
+     self.assertEqual(updated[0],200)
+     self.assertEqual(updated[1]["workflow"]["config"]["version"],1)
+     self.assertEqual(req("/api/project-intake/workflow/save",config)[0],400)
      self.assertEqual(req("/project_intake_ui.js")[0],200)
      self.assertEqual(req("/api/project-intake/create",{"id":"demo","brief":BRIEF},False)[0],403)
      code,body=req("/api/project-intake/create",{"id":"demo","brief":BRIEF});self.assertEqual(code,200);rev=body["run"]["plan"]["revision"]
+     self.assertEqual(body["run"]["plan"]["workflow"]["config"]["version"],1)
+     self.assertEqual(body["run"]["plan"]["steps"][1]["id"],"product")
+     self.assertEqual(req("/api/project-intake/apply-workflow",{"id":"demo","revision":rev,"version":0,"digest":wf["digest"]})[0],400)
      self.assertEqual(req("/api/project-intake/start",{"id":"demo","revision":"bad"})[0],400)
      self.assertEqual(req("/api/project-intake/start",{"id":"demo","revision":rev})[0],200)
      self.assertEqual(req("/api/project-intake? id=demo".replace(" ",""))[1]["run"]["phase"],"running")

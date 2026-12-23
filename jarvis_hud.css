@@ -1,0 +1,15 @@
+/* JARVIS HUD skin — gold hologram emphasis; cyan for tools and green for health. */
+:root{--hud-gold:#f5c77e;--hud-gold-soft:#a87939;--hud-cyan:#80d9e6}
+body{background:radial-gradient(ellipse at 50% 0,rgba(19,48,65,.32),transparent 55%),#070d14}
+.sidebar{background:linear-gradient(165deg,#131c24 0%,#09131c 55%,#08111a);border-right-color:#46505a}
+.brand{color:#f4d29b}.brand small{color:#a99e82}
+.mark{border-color:#f6c77c;background:radial-gradient(circle,#fff1bd 0 6%,#d7983e 7% 12%,#402916 13% 20%,#e5a64e 21% 24%,#281e15 25% 37%,#c99753 38% 40%,#132b35 41% 54%,#72d7e2 55% 58%,#0c1c28 59%);box-shadow:0 0 17px #f2bd6f44}
+.sidebar nav a[aria-current]{color:#ffe0a7;background:linear-gradient(90deg,#37291a,#12232d);border-color:#745b36;box-shadow:inset 2px 0 #f5c77e}.sidebar nav a[aria-current] .ui-icon{color:#f5c77e}
+.shell-top{border-bottom-color:#344650}.shell-breadcrumb span{color:#d3b583}
+.hud-home-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:3px 0 20px;flex-wrap:wrap}.hud-home-intro h1{font-size:clamp(26px,3.4vw,40px);letter-spacing:-.045em;margin:7px 0}.hud-home-intro p{color:#8ca2b2;font-size:14px;margin:0}.hud-home-intro .hero-kicker{color:var(--hud-gold);letter-spacing:.15em;font:700 11px ui-monospace,monospace}
+.hud-home-intro .hero-secondary{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border:1px solid #46606a;border-radius:9px;text-decoration:none;color:#b9e7ec}
+.project-card{background:linear-gradient(145deg,#162a35,#0c1923);border-color:#304b5a}.project-card:hover{border-color:#e0b16c;background:linear-gradient(145deg,#25313a,#142631)}
+.portfolio-heading .eyebrow,.topology-kicker{color:var(--hud-gold)}.topology-lane{position:relative}.topology-lane:after{content:"";position:absolute;left:12px;right:12px;top:0;height:1px;background:linear-gradient(90deg,transparent,#ac8551,transparent);opacity:.65}
+@media(max-width:650px){.hud-home-intro h1{font-size:27px}.hud-home-intro{gap:10px}}
+
+.pc-local-passport{border:1px solid #39585f;border-radius:10px;padding:12px;background:#0d2330}.pc-local-passport summary{cursor:pointer;color:#f5c77e;font-size:13px;font-weight:600}.pc-local-passport pre{font:14px/1.5 system-ui,sans-serif;color:#dbe9ec;white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto;padding:10px;border:1px solid #284554;border-radius:8px}

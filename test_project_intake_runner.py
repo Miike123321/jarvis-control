@@ -13,6 +13,7 @@ class IntakeRunTests(unittest.TestCase):
             else:
                 data={"summary":"Локальный проектный результат","deliverables":["Результат"],"questions":[],"sources":[]}
                 if '"graph"' in job.prompt:data["graph"]={"title":"Схема","nodes":[{"id":"a","kind":"start","label":"Start"}],"edges":[]}
+                if '"qa_cases"' in job.prompt:data["qa_cases"]=[{"kind":"acceptance","scenario":"Проверка нормального сценария","expected":"Результат принят","basis":"requirements"},{"kind":"negative","scenario":"Проверка отсутствующих данных","expected":"Показан вопрос","basis":"product"}]
                 if '"slides"' in job.prompt:data["slides"]=[{"title":"Слайд","content":"Текст","visual":"Схема","sources":[]}]
             return {"status":"response_ready","response":json.dumps(data,ensure_ascii=False)}
         self.s=IntakeService(p/"run.sqlite",p/"queue.sqlite",runner=run,verify=lambda r:r)
@@ -32,14 +33,14 @@ class IntakeRunTests(unittest.TestCase):
     def test_roles_dependencies_cross_provider_review_and_acceptance(self):
         r=self.start(["bpmn","presentation"]);revision=r["plan"]["revision"]
         self.s.start("run-1",revision);self.s.drain()
-        final=self.s.view("run-1");self.assertEqual(len(self.calls),7)
+        final=self.s.view("run-1");self.assertEqual(len(self.calls),8)
         self.assertEqual(self.calls[-1][0],"gemini");self.assertTrue(all(x[0]=="codex" for x in self.calls[:-1]))
         self.assertEqual(final["steps"][-1]["status"],"needs_owner")
         self.assertEqual(final["steps"][0]["status"],"done")
         self.assertTrue(next(x for x in final["steps"] if x["id"]=="artifact-bpmn")["output"]["graph"]["nodes"])
         self.assertTrue(next(x for x in final["steps"] if x["id"]=="artifact-presentation")["output"]["slides"])
         self.assertIn("candidate",self.calls[-1][1])
-        self.s.drain();self.assertEqual(len(self.calls),7)
+        self.s.drain();self.assertEqual(len(self.calls),8)
         with self.assertRaises(ValueError):self.s.accept("run-1",revision,"wrong")
         self.assertEqual(self.s.accept("run-1",revision,final["result_digest"])["phase"],"approved_local")
     def test_peer_block_no_approval(self):
@@ -54,8 +55,11 @@ class IntakeRunTests(unittest.TestCase):
                 data={"needs_owner":False,"issues":[{"severity":"block","fragment":"Результат","reason":"Уточнить формулировку"}] if counts["review"]==1 else []}
             elif "Первый черновик и замечания" in job.prompt:
                 counts["repair"]+=1
-                data={k:{"summary":"Проверенная формулировка","deliverables":["Результат"],"questions":[],"sources":[]} for k in ("intake","requirements","product","roadmap")}
-            else:data={"summary":"Исходная формулировка","deliverables":["Результат"],"questions":[],"sources":[]}
+                data={k:{"summary":"Проверенная формулировка","deliverables":["Результат"],"questions":[],"sources":[]} for k in ("intake","requirements","product","roadmap","qa")}
+                data["qa"]["qa_cases"]=[{"kind":"acceptance","scenario":"Проверка нормального сценария","expected":"Результат принят","basis":"requirements"},{"kind":"negative","scenario":"Проверка отсутствующих данных","expected":"Показан вопрос","basis":"product"}]
+            else:
+                data={"summary":"Исходная формулировка","deliverables":["Результат"],"questions":[],"sources":[]}
+                if '"qa_cases"' in job.prompt:data["qa_cases"]=[{"kind":"acceptance","scenario":"Проверка нормального сценария","expected":"Результат принят","basis":"requirements"},{"kind":"negative","scenario":"Проверка отсутствующих данных","expected":"Показан вопрос","basis":"product"}]
             return {"status":"response_ready","response":json.dumps(data,ensure_ascii=False)}
         self.s.runner=runner;self.s.drain()
         v=self.s.view("run-1");self.assertEqual(v["steps"][-1]["status"],"needs_owner")

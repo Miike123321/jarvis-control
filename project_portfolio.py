@@ -67,22 +67,10 @@ def refresh():
         raise ValueError("Обновление уже идёт")
     try:
         try:
-            import google.auth
-            from google.auth.transport.requests import AuthorizedSession
-            credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
+            from source_read_oauth import fetch_register
+            rows=fetch_register(PATH.parent,SHEET_ID,sheet_range=SHEET_RANGE)
         except Exception:
-            raise ValueError("Локальный доступ Google Sheets не настроен. Доступен сохранённый срез.") from None
-        try:
-            with AuthorizedSession(credentials) as session:
-                response = session.get(
-                    f"https://sheets.googleapis.com/v4/spreadsheets/{SHEET_ID}",
-                    params={"ranges": SHEET_RANGE, "includeGridData": "true",
-                            "fields": "sheets(data(rowData(values(formattedValue,hyperlink,userEnteredValue)))"},
-                    timeout=25)
-                response.raise_for_status()
-                rows = response.json()["sheets"][0]["data"][0]["rowData"]
-        except Exception:
-            raise ValueError("Google Sheets недоступен или не хватает доступа. Срез сохранён.") from None
+            raise ValueError("Google Sheets недоступен или нет отдельного разрешения spreadsheets.readonly. Срез сохранён.") from None
         previous = read()
         PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         result = parse_rows(rows, previous, datetime.now(timezone.utc).isoformat())

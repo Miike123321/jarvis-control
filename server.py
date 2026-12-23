@@ -24,6 +24,7 @@ import project_portfolio
 import portfolio_preferences
 import portfolio_discussions
 import setup_status
+import system_topology
 import workspace_decisions
 import storyboard
 import project_chat
@@ -1269,6 +1270,12 @@ class Handler(BaseHTTPRequestHandler):
             except (KeyError,ValueError,TypeError):return self.json(400,{"error":"Файл проекта недоступен"})
             except (OSError,sqlite3.Error):return self.json(503,{"error":"Хранилище файлов недоступно"})
 
+        if path_only == "/api/project-intake/workflow":
+            try:
+                service=project_intake_runner.IntakeService(ROOT / ".jarvis-control" / "intake.sqlite", ROOT / ".jarvis-control" / "intake-queue.sqlite")
+                return self.json(200,service.workflow_info())
+            except (OSError,ValueError,sqlite3.Error):return self.json(503,{"error":"Маршрут ролей недоступен"})
+
         if path_only == "/api/project-intake":
             try:
                 service=project_intake_runner.IntakeService(ROOT / ".jarvis-control" / "intake.sqlite", ROOT / ".jarvis-control" / "intake-queue.sqlite")
@@ -1279,6 +1286,9 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError,KeyError,TypeError):return self.json(400,{"error":"Черновик проекта не найден"})
             except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальное создание проекта недоступно"})
 
+        if path_only == "/api/system/topology":
+            try:return self.json(200,system_topology.snapshot(ROOT / ".jarvis-control",ff=ff_control.snapshot,chrome=lambda:chrome_cdp.request({"op":"status"}),dify=dify_local_status))
+            except (OSError,ValueError,sqlite3.Error):return self.json(503,{"error":"Диагностика системы недоступна"})
         if path_only == "/api/harness":
             try:
                 state=harness_recovery.snapshot(ROOT / ".jarvis-control");state["routing"]=route_policy.Routes(ROOT / ".jarvis-control").metrics();return self.json(200,state)
@@ -1359,7 +1369,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(HTTPStatus.OK, portfolio)
             except (OSError, ValueError):
                 return self.json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Снимок Реестра недоступен"})
-        static = {"/setup": ("setup.html", "text/html"), "/setup/": ("setup.html", "text/html"), "/harness_ui.js": ("harness_ui.js", "text/javascript"), "/harness_ui.css": ("harness_ui.css", "text/css"), "/gateway_ui.js": ("gateway_ui.js", "text/javascript"), "/gateway_ui.css": ("gateway_ui.css", "text/css"), "/watch_ui.js": ("watch_ui.js", "text/javascript"), "/watch_ui.css": ("watch_ui.css", "text/css"), "/artifact_ui.js": ("artifact_ui.js", "text/javascript"), "/artifact_ui.css": ("artifact_ui.css", "text/css"), "/project_intake_ui.js": ("project_intake_ui.js", "text/javascript"), "/project_intake_ui.css": ("project_intake_ui.css", "text/css"), "/project_bundle_ui.js": ("project_bundle_ui.js", "text/javascript"), "/project_bundle_ui.css": ("project_bundle_ui.css", "text/css"), "/project_chat_ui.js": ("project_chat_ui.js", "text/javascript"), "/project_chat_ui.css": ("project_chat_ui.css", "text/css"), "/storyboard_ui.js": ("storyboard_ui.js", "text/javascript"), "/storyboard_ui.css": ("storyboard_ui.css", "text/css"), "/decision_center.js": ("decision_center.js", "text/javascript"), "/decision_center.css": ("decision_center.css", "text/css"), "/project_workspace_ui.js": ("project_workspace_ui.js", "text/javascript"), "/project_workspace_ui.css": ("project_workspace_ui.css", "text/css"), "/setup_wizard.js": ("setup_wizard.js", "text/javascript"), "/setup_wizard.css": ("setup_wizard.css", "text/css"), "/setup_wizard_host.js": ("setup_wizard_host.js", "text/javascript"), "/projects.js": ("projects.js", "text/javascript"), "/theme.css": ("theme.css", "text/css"), "/shell.js": ("shell.js", "text/javascript"), "/chrome-panel.js": ("chrome-panel.js","text/javascript"),"/ff.js": ("ff.js","text/javascript"),"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+        static = {"/jarvis_orbit.js": ("jarvis_orbit.js","text/javascript"), "/jarvis_orbit.css": ("jarvis_orbit.css","text/css"), "/jarvis_hud.css": ("jarvis_hud.css","text/css"), "/role_workflow_ui.js": ("role_workflow_ui.js","text/javascript"), "/system_topology_ui.js": ("system_topology_ui.js","text/javascript"), "/system_topology.css": ("system_topology.css","text/css"), "/setup": ("setup.html", "text/html"), "/setup/": ("setup.html", "text/html"), "/harness_ui.js": ("harness_ui.js", "text/javascript"), "/harness_ui.css": ("harness_ui.css", "text/css"), "/gateway_ui.js": ("gateway_ui.js", "text/javascript"), "/gateway_ui.css": ("gateway_ui.css", "text/css"), "/watch_ui.js": ("watch_ui.js", "text/javascript"), "/watch_ui.css": ("watch_ui.css", "text/css"), "/artifact_ui.js": ("artifact_ui.js", "text/javascript"), "/artifact_ui.css": ("artifact_ui.css", "text/css"), "/project_intake_ui.js": ("project_intake_ui.js", "text/javascript"), "/project_intake_ui.css": ("project_intake_ui.css", "text/css"), "/project_bundle_ui.js": ("project_bundle_ui.js", "text/javascript"), "/project_bundle_ui.css": ("project_bundle_ui.css", "text/css"), "/project_chat_ui.js": ("project_chat_ui.js", "text/javascript"), "/project_chat_ui.css": ("project_chat_ui.css", "text/css"), "/storyboard_ui.js": ("storyboard_ui.js", "text/javascript"), "/storyboard_ui.css": ("storyboard_ui.css", "text/css"), "/decision_center.js": ("decision_center.js", "text/javascript"), "/decision_center.css": ("decision_center.css", "text/css"), "/project_workspace_ui.js": ("project_workspace_ui.js", "text/javascript"), "/project_workspace_ui.css": ("project_workspace_ui.css", "text/css"), "/setup_wizard.js": ("setup_wizard.js", "text/javascript"), "/setup_wizard.css": ("setup_wizard.css", "text/css"), "/setup_wizard_host.js": ("setup_wizard_host.js", "text/javascript"), "/projects.js": ("projects.js", "text/javascript"), "/theme.css": ("theme.css", "text/css"), "/shell.js": ("shell.js", "text/javascript"), "/chrome-panel.js": ("chrome-panel.js","text/javascript"),"/ff.js": ("ff.js","text/javascript"),"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                   "/style.css": ("style.css", "text/css"), "/workflow.js": ("workflow.js", "text/javascript")}
         if path_only == "/api/state":
             self.json(HTTPStatus.OK, self.server.journal.snapshot())
@@ -1529,6 +1539,21 @@ class Handler(BaseHTTPRequestHandler):
         try:
             raw_body = self._read_body(65_536)
             data = json.loads(raw_body)
+            if path_only == "/api/project-local-source":
+                if not origin or not isinstance(data,dict) or set(data)!={"project_id"}:return self.json(403,{"error":"Нужно локальное действие"})
+                try:
+                    from source_read_oauth import fetch_passport
+                    portfolio=json.loads((ROOT / ".jarvis-control" / "project-portfolio.json").read_text(encoding="utf-8"))
+                    result=fetch_passport(ROOT / ".jarvis-control",portfolio,data["project_id"])
+                    return self.json(200,result)
+                except Exception:return self.json(503,{"error":"Паспорт недоступен: проверьте отдельное разрешение Google Docs."})
+            if path_only == "/api/system/source-check":
+                if not origin or not isinstance(data,dict) or set(data)-{"kind","project_id"} or data.get("kind") not in ("sheets","docs"):return self.json(400,{"error":"Выберите локальный источник"})
+                if data["kind"]=="docs" and not re.fullmatch(r"[0-9]{1,4}",str(data.get("project_id",""))):return self.json(400,{"error":"Укажите проект"})
+                return self.json(200,system_topology.source_check(ROOT / ".jarvis-control",data["kind"],data.get("project_id")))
+            if path_only == "/api/system/limits":
+                if not origin or data!={}:return self.json(403,{"error":"Нужно локальное действие"})
+                return self.json(200,system_topology.check_limits())
             if path_only == "/api/setup/action":
                 if not origin or not isinstance(data,dict) or set(data)!={"command"}:return self.json(403,{"error":"Нужно локальное действие"})
                 try:return self.json(200,setup_status.action(ROOT / ".jarvis-control",data["command"]))
@@ -1557,6 +1582,16 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError,TypeError,KeyError) as e:return self.json(400,{"error":str(e)})
                 except (OSError,sqlite3.Error):return self.json(503,{"error":"Хранилище файлов недоступно"})
 
+            if path_only == "/api/project-intake/workflow/save":
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                if set(data)!={"version","digest","handoff","focus"}:return self.json(400,{"error":"Проверьте настройки маршрута"})
+                try:
+                    service=project_intake_runner.IntakeService(ROOT / ".jarvis-control" / "intake.sqlite", ROOT / ".jarvis-control" / "intake-queue.sqlite")
+                    service.workflow.save(data["version"],data["digest"],data["handoff"],data["focus"])
+                    return self.json(200,service.workflow_info())
+                except (ValueError,TypeError,KeyError) as e:return self.json(400,{"error":str(e)})
+                except (OSError,sqlite3.Error):return self.json(503,{"error":"Маршрут ролей недоступен"})
+
             if path_only == "/api/project-intake/register":
                 if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
                 try:
@@ -1565,7 +1600,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(202,{"run":v})
                 except (ValueError,TypeError,KeyError) as e:return self.json(400,{"error":str(e)})
                 except (OSError,sqlite3.Error):return self.json(503,{"error":"Очередь регистрации недоступна"})
-            if path_only in ("/api/project-intake/create","/api/project-intake/patch","/api/project-intake/start","/api/project-intake/accept","/api/project-intake/reopen"):
+            if path_only in ("/api/project-intake/create","/api/project-intake/patch","/api/project-intake/start","/api/project-intake/accept","/api/project-intake/reopen","/api/project-intake/apply-workflow"):
                 if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
                 try:
                     service=project_intake_runner.IntakeService(ROOT / ".jarvis-control" / "intake.sqlite", ROOT / ".jarvis-control" / "intake-queue.sqlite")
@@ -1575,6 +1610,7 @@ class Handler(BaseHTTPRequestHandler):
                     elif path_only.endswith("/start"):
                         result=service.start(ident,data.get("revision"),data.get("author","codex"));service.kick()
                     elif path_only.endswith("/reopen"):result=service.reopen(ident,data.get("revision"))
+                    elif path_only.endswith("/apply-workflow"):result=service.apply_workflow(ident,data.get("revision"),data.get("version"),data.get("digest"))
                     else:result=service.accept(ident,data.get("revision"),data.get("result_digest"))
                     return self.json(200,{"run":result})
                 except (ValueError,KeyError,TypeError) as e:return self.json(400,{"error":str(e)})

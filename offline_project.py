@@ -82,30 +82,13 @@ def local_context(root,project_id,question,*,bundle=project_bundle.load,discussi
  except (OSError,ValueError,KeyError,TypeError):pass
  return ctx
 def model_ready(root):
- p=Path(root)/"local-llm";return (p/".venv/bin/python").is_file() and (p/"model/config.json").is_file() and any((p/"model").glob("*.safetensors"))
+ from qwen_worker import health
+ h=health();return bool(h.get("worker_ready") and h.get("network_denied"))
 def run_local(root,context,history,body):
- root=Path(root);llm=root/"local-llm";script=Path(__file__).with_name("offline_infer.py")
- if not model_ready(root):raise RuntimeError("Локальная модель не установлена")
- env={k:v for k,v in os.environ.items() if k in ("PATH","HOME","USER","LOGNAME","TMPDIR","LANG","LC_ALL","LC_CTYPE")}
- env.update(HF_HOME=str(llm/"hf-cache"),HF_HUB_OFFLINE="1",TRANSFORMERS_OFFLINE="1",HF_HUB_DISABLE_TELEMETRY="1",PYTHONNOUSERSITE="1")
+ from qwen_worker import infer
+ from offline_infer import messages
  history=[{"body":str(h.get("body",""))[:500],"answer":str(h.get("answer",""))[:650],"source":h.get("source","Friday-local"),"quality":h.get("quality","unreviewed")} for h in history[-3:]]
- payload=pack({"context":context,"history":history,"body":body})
- sandbox=Path("/usr/bin/sandbox-exec")
- if not sandbox.is_file():raise RuntimeError("Изоляция локальной сети недоступна")
- command=[str(sandbox),"-p","(version 1)(allow default)(deny network*)",str(llm/".venv/bin/python"),str(script),str(llm/"model")]
- p=subprocess.Popen(command,cwd=str(llm),env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
- try:out,_=p.communicate(payload,timeout=120)
- except subprocess.TimeoutExpired:
-  try:os.killpg(p.pid,signal.SIGTERM)
-  except ProcessLookupError:pass
-  try:p.communicate(timeout=3)
-  except subprocess.TimeoutExpired:
-   try:os.killpg(p.pid,signal.SIGKILL)
-   except ProcessLookupError:pass
-   p.communicate()
-  raise RuntimeError("Локальная генерация остановлена по тайм-ауту")
- if p.returncode or len(out)>16000:raise RuntimeError("Локальная модель не подтвердила ответ")
- data=json.loads(out);return txt(data["answer"],6000)
+ return txt(infer("offline",messages({"context":context,"history":history,"body":body})),6000)
 class Offline:
  def __init__(self,root,*,runner=run_local,context=local_context):
   self.root=Path(root);self.path=self.root/"friday-offline.sqlite";self.runner=runner;self.context=context

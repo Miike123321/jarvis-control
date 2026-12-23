@@ -9,6 +9,7 @@ class Tests(unittest.TestCase):
    root=Path(d)
    def fake(job,*a,**k):
     r={"needs_owner":False,"issues":[]} if "Ты независимый строгий reviewer" in job.prompt else {"summary":"Synthetic","deliverables":["Synthetic result"],"questions":[],"sources":[]}
+    if '"qa_cases"' in job.prompt and "summary" in r:r["qa_cases"]=[{"kind":"acceptance","scenario":"Проверка нормального сценария","expected":"Результат принят","basis":"requirements"},{"kind":"negative","scenario":"Проверка отсутствующих данных","expected":"Показан вопрос","basis":"product"}]
     return {"status":"response_ready","response":json.dumps(r)}
    s=IntakeService(root/"intake.sqlite",root/"unused.sqlite",runner=fake,verify=lambda r:r)
    v=s.create("demo","Название: NOVA\nПроблема: поиск\nЦель: быстрый поиск\nВладелец: PO\nВходит: поиск\nНе входит: рассылки")
