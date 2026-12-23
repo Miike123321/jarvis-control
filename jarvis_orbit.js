@@ -331,7 +331,7 @@
         return;
       }
       // Last confirmed readings remain visible, explicitly labelled stale and dimmed.
-      section.dataset.coreState=stale?"unknown":model.counts.running?"running":model.counts.blocked?"blocked":model.counts.ready?"ready":"unknown";
+      section.dataset.fridayState=stale?"unknown":(model.nodes.find(n=>n.id==="qwen")?.state||"unknown");section.dataset.coreState=stale?"unknown":model.counts.running?"running":model.counts.blocked?"blocked":model.counts.ready?"ready":"unknown";
       showCounters(model); laneTitle.textContent="Модули системы · "+model.nodes.length; buildCards(model); drawInventory(model);
       const ts=timeLabel(model.checkedAt);
       updateReadout((stale?"Последний доступный срез · "+staleReason+" · ":"Срез подтверждён · ")+ts+(model.truncated?" · выборка ограничена":""));

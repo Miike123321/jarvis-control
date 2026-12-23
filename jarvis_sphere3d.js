@@ -177,6 +177,10 @@
   const canvas=document.createElement("canvas");canvas.className="jo-sphere3d";canvas.setAttribute("aria-hidden","true");canvas.tabIndex=-1;
   const ctx=canvas.getContext("2d",{alpha:true});if(!ctx)return;
   trigger.dataset.sphere3d="mounted";fallback.before(canvas);trigger.classList.add("jo-3d-ready");
+  const buddy=document.createElement("span");buddy.className="jo-friday-buddy";buddy.setAttribute("aria-hidden","true");
+  const mini=document.createElement("span");mini.className="jo-friday-mini jarvis-mini-target is-friday";
+  const caption=document.createElement("span");caption.className="jo-friday-label";caption.textContent="FRIDAY";
+  buddy.append(mini,caption);trigger.append(buddy);
   let width=400,height=300,frame=0,previous=0,elapsed=0,seen=true,stopped=false;
   const media=global.matchMedia?.("(prefers-reduced-motion: reduce)");
   const section=trigger.closest(".jarvis-orbit");
@@ -209,7 +213,30 @@
   trigger._jarvisSphereDestroy=destroy;
   refresh();
  }
+ function miniBoot(){
+  // One shared 3D render supplies every visible small identity mark.
+  const off=document.createElement("canvas");off.width=W;off.height=H;const ctx=off.getContext("2d",{alpha:true});if(!ctx)return;
+  const avatars=new Set();let frame=0,last=0,elapsed=0,scheduled=false;
+  const media=global.matchMedia?.("(prefers-reduced-motion: reduce)");
+  function visible(c){return c.isConnected&&c.getClientRects().length>0&&!document.hidden}
+  function paint(){
+   const active=[...avatars].filter(visible);if(!active.length)return;
+   const full=document.querySelector(".jo-sphere3d");const use=full&&visible(full)&&full.width&&full.height;
+   if(!use)render(ctx,elapsed,"ready");
+   const source=use?full:off,scale=Math.min(source.width/W,source.height/H),x=(source.width-W*scale)/2+(CX-136)*scale,y=(source.height-H*scale)/2+(CY-136)*scale;
+   for(const c of active){const box=c.getBoundingClientRect(),dpr=Math.min(global.devicePixelRatio||1,1.75),px=Math.max(1,Math.round(Math.min(box.width,box.height)*dpr));if(c.width!==px||c.height!==px)c.width=c.height=px;
+    const g=c.getContext("2d");g.clearRect(0,0,px,px);g.drawImage(source,x,y,272*scale,272*scale,0,0,px,px);
+   }
+  }
+  function step(now){frame=0;if(document.hidden||media?.matches)return;const current=[...avatars].some(visible);if(!current){last=0;return}if(!last||now-last>=84){if(last)elapsed+=Math.min(.15,(now-last)/1000);last=now;paint()}frame=global.requestAnimationFrame(step)}
+  function scan(){scheduled=false;for(const c of avatars)if(!c.isConnected)avatars.delete(c);for(const target of document.querySelectorAll(".sidebar .brand .mark,.pc-avatar,.jarvis-mini-target")){if(target.dataset.jarvisMini==="mounted")continue;const c=document.createElement("canvas");c.className="jarvis-mini-core";c.setAttribute("aria-hidden","true");target.dataset.jarvisMini="mounted";target.append(c);avatars.add(c)}
+   paint();if(!frame&&!media?.matches&&!document.hidden&&[...avatars].some(visible)){last=0;frame=global.requestAnimationFrame(step)}
+  }
+  function queueScan(){if(scheduled)return;scheduled=true;global.requestAnimationFrame(scan)}
+  scan();const observer=new MutationObserver(queueScan);observer.observe(document.body,{childList:true,subtree:true});document.addEventListener("visibilitychange",()=>{if(document.hidden&&frame){global.cancelAnimationFrame(frame);frame=0;}else queueScan()});media?.addEventListener?.("change",()=>{if(media.matches&&frame){global.cancelAnimationFrame(frame);frame=0;}queueScan()});
+ }
  function boot(){
+  miniBoot();
   const host=document.getElementById("jarvis-orbit-home");if(!host)return;
   let old=null;
   function scan(){
