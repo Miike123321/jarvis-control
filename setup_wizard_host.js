@@ -21,15 +21,15 @@
  async function act(e){
   if(e.action==="check"){await check();return}
   if(e.action==="login"){if(e.stepId==="integrations"){showDrive();return}
-   if(e.stepId==="telegram"){location.hash="#watch";return}
+   if(e.stepId==="telegram"){location.assign("/#watch");return}
    if(e.stepId==="ai-login"){wizard.setError("Для официального входа при необходимости используйте codex login и agy login в Terminal. Подключения проверяются кнопкой Check.",e.stepId);return}
   }
   if(["gateway-watch","launch"].includes(e.stepId)&&["start","stop"].includes(e.action)){
    if(e.action==="stop"&&!confirm("Поставить Watch на паузу и остановить Gateway? Control и личная Пятница останутся доступны."))return;
-   if(busy)return;busy=true;try{const r=await api("/api/setup/action",{command:e.action});wizard.clearError();if(e.action==="start"&&e.stepId==="launch"){location.hash="#overview"}}
+   if(busy)return;busy=true;try{const r=await api("/api/setup/action",{command:e.action});wizard.clearError();if(e.action==="start"&&e.stepId==="launch"){location.assign("/#overview")}}
    catch(err){wizard.setError(err.message,e.stepId)}finally{busy=false;await check()}
   }
  }
  wizard=window.JarvisSetupWizard.mount(el,{data:initial,onPersist:s=>saved=s,onResumeRequest:()=>saved,onAction:act});
- if(location.hash==="#setup")check();window.addEventListener("hashchange",()=>{if(location.hash==="#setup")check();else closeExtra()});
+ check();
 })();

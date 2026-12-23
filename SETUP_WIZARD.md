@@ -1,5 +1,7 @@
 # JARVIS Control Setup Wizard
 
+For first installation on a new computer, run `./start.command --setup` or open `http://127.0.0.1:8765/setup` after starting the local server. The regular Control dashboard never loads or displays this wizard. Successful launch returns to the dashboard.
+
 A bounded, reusable, framework-free browser UI component (`setup_wizard.js` + `setup_wizard.css`) for guiding operators through JARVIS Control setup without collecting secrets or faking provider connections.
 
 > **Scope notice:** The reusable UI component does not itself connect to providers or store credentials. The live Control host (`setup_wizard_host.js`, `setup_status.py`, `drive_oauth.py`) checks the local services and manages Desktop OAuth on the Mac. Seven green core steps do not mean every optional integration is connected. The Drive permission is per-app files only; source refresh and other connectors are separately verified. Browser storage is not used for credentials. When `backendAvailable` is `false`, the component explicitly shows **Demo / Awaiting backend connection** and emits callbacks to the parent host.

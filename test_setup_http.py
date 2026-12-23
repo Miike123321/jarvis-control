@@ -8,9 +8,11 @@ class SetupHttpTests(unittest.TestCase):
    t=threading.Thread(target=httpd.serve_forever,daemon=True);t.start()
    base="http://127.0.0.1:"+str(httpd.server_port)
    try:
-    for path,expected in [("/",b"jarvis-setup-mount"),("/setup_wizard.js",b"JarvisSetupWizard"),("/setup_wizard.css",b"jsw-root"),("/setup_wizard_host.js",b"/api/setup/status")]:
+    for path,expected in [("/setup",b"jarvis-setup-mount"),("/setup/",b"jarvis-setup-mount"),("/setup_wizard.js",b"JarvisSetupWizard"),("/setup_wizard.css",b"jsw-root"),("/setup_wizard_host.js",b"/api/setup/status")]:
      with urllib.request.urlopen(base+path,timeout=5) as r:
       self.assertEqual(r.status,200);self.assertIn(expected,r.read())
+    with urllib.request.urlopen(base+"/",timeout=5) as r:
+     main=r.read();self.assertNotIn(b"jarvis-setup-mount",main);self.assertNotIn(b'href="#setup"',main);self.assertNotIn(b"setup_wizard_host.js",main);self.assertNotIn(b"setup_wizard.css",main)
     with patch("server.setup_status.snapshot", return_value={"backendAvailable":True,"backendHealth":{"status":"ok","checkedAt":"2026-12-22T21:08:00Z"},"steps":{"launch":{"status":"unknown"}}}):
      with urllib.request.urlopen(base+"/api/setup/status",timeout=5) as r:
       self.assertEqual(json.load(r)["steps"]["launch"]["status"],"unknown")
