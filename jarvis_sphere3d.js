@@ -241,17 +241,17 @@
  const bootNodes=[
   ["control","Control"],["gateway","Gateway"],["watch","Watch"],["telegram","Пятница · Telegram"],["qwen","Qwen · локально"],
   ["codex","Codex"],["gemini","Gemini"],["roles","Ролевой конвейер"],["quality","Независимый контроль"],
-  ["dot","Dot"],["drive","Google Drive"],["sheets","Google Sheets"],["docs","Google Docs"],["chrome","Chrome CDP"],["freefall","Freefall"],["desktop-commander","Desktop Commander"],["efficiency","Эффективность"],["dify","Dify · опционально"]
+  ["dot","Dot"],["drive","Google Drive"],["sheets","Google Sheets"],["docs","Google Docs"],["chrome","Chrome CDP"],["freefall","Freefall"],["desktop-commander","Desktop Commander"],["efficiency","Эффективность"],["recovery-u","U · восстановление"],["dify","Dify · опционально"]
  ];
  const bootCore=["control","gateway","watch","telegram","qwen","roles"];
  function summarizeBoot(raw,now=Date.now()){
   const checked=typeof raw?.checked_at==="number"?(raw.checked_at>1e12?raw.checked_at:raw.checked_at*1000):Date.parse(raw?.checked_at);
   const fresh=Number.isFinite(checked)&&checked<=now+10000&&now-checked<=60000&&Array.isArray(raw?.nodes);
   const map=new Map(fresh?raw.nodes.filter(x=>x&&typeof x.id==="string").map(x=>[x.id,x]):[]);
-  const classify=state=>["online","connected","running"].includes(state)?"online":["ready","verified","ok"].includes(state)?"ready":["offline","not_connected","stopped","disabled","unconfigured","unavailable"].includes(state)?"offline":["blocked","failed","error"].includes(state)?"blocked":state==="optional"?"optional":["partial","degraded","waiting","configured","installed"].includes(state)?"partial":"unknown";
+  const classify=state=>state==="running"?"running":["online","connected"].includes(state)?"online":["ready","verified","ok"].includes(state)?"ready":["offline","not_connected","stopped","disabled","unconfigured","unavailable"].includes(state)?"offline":["blocked","failed","error"].includes(state)?"blocked":state==="optional"?"optional":["partial","degraded","waiting","configured","installed"].includes(state)?"partial":"unknown";
   const rows=bootNodes.map(([id,label])=>({id,label,state:classify((map.get(id)||(id==="desktop-commander"?map.get("dc"):null))?.state)}));
-  const coreReady=bootCore.every(id=>{const state=rows.find(x=>x.id===id).state;return state==="online"||(["control","roles","qwen"].includes(id)&&state==="ready")});
-  return {fresh,checked:fresh?checked:null,rows,coreReady,online:rows.filter(x=>x.state==="online").length,ready:rows.filter(x=>x.state==="ready").length,attention:rows.filter(x=>!["online","ready","optional"].includes(x.state)).length};
+  const coreReady=bootCore.every(id=>{const state=rows.find(x=>x.id===id).state;return ["online","running"].includes(state)||(["control","roles","qwen"].includes(id)&&state==="ready")});
+  return {fresh,checked:fresh?checked:null,rows,coreReady,online:rows.filter(x=>x.state==="online").length,running:rows.filter(x=>x.state==="running").length,ready:rows.filter(x=>x.state==="ready").length,attention:rows.filter(x=>!["online","running","ready","optional"].includes(x.state)).length};
  }
  function drawAssembly(ctx,t,progress){
   const p=clamp(progress,0,1),settle=1-Math.pow(1-p,3),transform=rotation(.48,.68+t*.115,-.19+t*.016);
@@ -293,12 +293,12 @@
   const media=global.matchMedia?.("(prefers-reduced-motion: reduce)"),ctx=sphere.getContext("2d");
   if(!ctx){sphere.hidden=true;fallback.hidden=false}else fallback.hidden=true;
   let model=summarizeBoot(null),done=false,closing=false,frame=0,lastPaint=0,request=null;
-  const started=performance.now(),MIN=media?.matches?700:3200,MAX=12000,statusLabels={online:"В сети",ready:"Готов локально",blocked:"Заблокирован",optional:"Не требуется",offline:"Не в сети",partial:"Ограничен / проверка",unknown:"Не подтверждён"};
+  const started=performance.now(),MIN=media?.matches?700:3200,MAX=12000,statusLabels={online:"В сети",running:"В работе",ready:"Готов локально",blocked:"Заблокирован",optional:"Не требуется",offline:"Не в сети",partial:"Ограничен / проверка",unknown:"Не подтверждён"};
   function update(){
    grid.replaceChildren();
    for(const r of model.rows){const row=el("div","jb-service "+r.state);row.append(el("i","jb-light"),el("span","",r.label),el("small","",statusLabels[r.state]));grid.append(row)}
    companion.dataset.status=model.rows.find(x=>x.id==="telegram")?.state||"unknown";
-   stamp.textContent=model.fresh?"Срез "+new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(model.checked)+" · "+model.online+" в сети · "+model.ready+" готово локально":"Свежий срез не подтверждён";
+   stamp.textContent=model.fresh?"Срез "+new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(model.checked)+" · "+model.online+" в сети · "+model.ready+" готово локально"+(model.running?" · "+model.running+" в работе":""):"Свежий срез не подтверждён";
   }
   function cleanup(){
    if(done)return;done=true;closing=false;global.cancelAnimationFrame(frame);clearInterval(pollTimer);clearInterval(tickTimer);clearTimeout(deadline);request?.abort();

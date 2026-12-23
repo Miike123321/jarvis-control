@@ -1,0 +1,198 @@
+"""U: bounded, local-only recovery. Never execute user/model-supplied commands."""
+import argparse,fcntl,json,os,plistlib,re,sqlite3,stat,subprocess,tempfile,time,urllib.request
+from pathlib import Path
+from contextlib import closing
+INTERVAL=30
+LABELS={"control":"local.jarvis.control","gateway":"com.jarvis.gateway","watch":"com.jarvis.watch","friday":"com.jarvis.friday-chat","delivery":"com.jarvis.friday-watch","qwen":"com.jarvis.qwen-worker","desktop-commander":"local.jarvis.desktop-commander","freefall":"local.jarvis.freefall-login"}
+NAMES={"control":"Control","gateway":"Gateway","watch":"Watch","friday":"Пятница · Telegram","delivery":"Доставка Watch","qwen":"Qwen","desktop-commander":"Desktop Commander","freefall":"Freefall","chrome":"Chrome CDP","dify":"Dify","google":"Google OAuth","quota":"Резервы моделей"}
+BACKOFF=(60,300,1200)
+RESTARTABLE_RUNNING={"control","gateway","watch","friday","delivery","qwen"}
+DBS=(("project-chat-queue.sqlite","tasks","state"),("intake.sqlite","intake_runs","phase"),("artifact-exports.sqlite","tasks","state"),("model-execution.sqlite","jobs","state"),("gateway.sqlite","gateway_requests","status"),("friday-offline.sqlite","messages","status"),("cloud-project-ops.sqlite","cloud_ops","status"),("state.sqlite","remote_tasks","status"))
+def private(path,kind):
+ st=Path(path).lstat()
+ if Path(path).is_symlink() or not kind(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:raise PermissionError("private state required")
+def initial():return {"state":"unknown","checked_at":None,"enabled":False,"incidents":[],"actions":[],"summary":{"active":0,"blocked":0,"recovered":0}}
+def load(root):
+ p=Path(root)/"recovery-u.json";private(p,stat.S_ISREG)
+ if p.stat().st_size>128000:raise ValueError("oversized recovery state")
+ v=json.loads(p.read_text())
+ if not isinstance(v,dict) or not isinstance(v.get("incidents"),list) or not isinstance(v.get("actions"),list):raise ValueError("invalid recovery state")
+ return v
+def read_status(root,now=None):
+ try:v=load(root);now=time.time() if now is None else now
+ except (OSError,ValueError,TypeError):return initial()
+ if not isinstance(v.get("checked_at"),(int,float)) or now-v["checked_at"]>INTERVAL*4 or v["checked_at"]>now+5:v["state"]="unknown";v["enabled"]=False
+ return v
+def save(root,v):
+ root=Path(root);private(root,stat.S_ISDIR);dest=root/"recovery-u.json"
+ if os.path.lexists(dest):private(dest,stat.S_ISREG)
+ fd,tmp=tempfile.mkstemp(prefix=".recovery-u-",dir=root)
+ try:
+  with os.fdopen(fd,"w") as f:json.dump(v,f,ensure_ascii=False);f.flush();os.fsync(f.fileno())
+  os.replace(tmp,dest)
+ finally:
+  if os.path.exists(tmp):os.unlink(tmp)
+def query_active(root,pending=True):
+ """Conservative: unknown active state means no restart. No task content read."""
+ try:
+  for name,table,col in DBS:
+   p=Path(root)/name
+   if not p.exists():return None
+   private(p,stat.S_ISREG)
+   with closing(sqlite3.connect(p.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as c:
+    states=("running","active","executing","thinking")
+    if pending and name not in ("cloud-project-ops.sqlite","state.sqlite"):states+=("queued","pending")
+    marks=",".join("?" for _ in states)
+    if c.execute(f'SELECT 1 FROM "{table}" WHERE "{col}" IN ({marks}) LIMIT 1',states).fetchone():return True
+  return False
+ except (OSError,ValueError,sqlite3.Error):return None
+def get_json(port,path):
+ try:
+  # no proxy, no redirects, exact loopback path and bounded body
+  import http.client
+  c=http.client.HTTPConnection("127.0.0.1",port,timeout=2)
+  try:
+   c.request("GET",path);r=c.getresponse()
+   if r.status!=200:return None
+   raw=r.read(200000)
+   return json.loads(raw)
+  finally:c.close()
+ except Exception:return None
+def command(args,timeout=5):
+ try:return subprocess.run(args,capture_output=True,text=True,timeout=timeout,check=False)
+ except (OSError,subprocess.TimeoutExpired):return None
+def launch_state(service):
+ label=LABELS.get(service)
+ if not label:return "unknown"
+ p=Path.home()/"Library/LaunchAgents"/(label+".plist")
+ try:
+  st=p.lstat()
+  if p.is_symlink() or not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o022:return "unknown"
+  with p.open("rb") as f:v=plistlib.load(f)
+  if v.get("Label")!=label:return "unknown"
+ except (OSError,ValueError,plistlib.InvalidFileException):return "not_installed"
+ r=command(["/bin/launchctl","print",f"gui/{os.getuid()}/{label}"])
+ if not r or r.returncode:return "not_loaded"
+ return "running" if re.search(r"(?m)^\s*pid = [1-9][0-9]*\s*$",r.stdout) else "loaded"
+def process(fragment):
+ r=command(["/bin/ps","-axo","comm="])
+ if not r or r.returncode:return None
+ return any(fragment in line.lower() for line in r.stdout.splitlines())
+def ff_health():
+ try:
+  from ff_control import call,ports
+ except Exception:return False
+ for n in ports:
+  try:
+   if isinstance(call(n,"tasks"),list):return True
+  except (OSError,ValueError,KeyError,NameError):pass
+ return False
+def freefall_permissions():
+ # This is the app's own preflight; terminal grants prove nothing.
+ p=Path.home()/"Library/Application Support/Freefall/readiness.json"
+ try:
+  private(p,stat.S_ISREG)
+  if p.stat().st_size>16000:return None
+  d=json.loads(p.read_text())
+  if d.get("app_path")!=str(Path.home()/"Applications/JARVIS/Freefall JARVIS.app"):return None
+  if type(d.get("accessibility")) is not bool or type(d.get("screen_recording")) is not bool:return None
+  return bool(d["accessibility"] and (d["screen_recording"] or d.get("screen_frames_seen") is True))
+ except (OSError,ValueError,TypeError):return None
+
+def probe(root):
+ try:
+  from setup_status import facts,metadata
+  f=facts(root)
+ except Exception:f={}
+ try:
+  from qwen_worker import health
+  q=health()
+ except Exception:q={}
+ control=get_json(8765,"/api/health");ff=get_json(8765,"/api/freefall");ff_proc=process("/freefall")
+ try:
+  from system_topology import dc_status
+  dc_state,_=dc_status()
+  dc=True if dc_state=="ready" else False if dc_state=="offline" else None
+ except Exception:dc=None
+ ff_online=bool((ff and ff.get("online")) or ff_health());ff_perms=freefall_permissions() if ff_online else None
+ out={"control":("healthy" if isinstance(control,dict) and "score" in control and "sessions_scored" in control else "unknown" if control is not None else "failed","Локальный HTTP"),
+      "gateway":("healthy" if f.get("gateway") else "optional" if f.get("watch_enabled") is False else "failed","Loopback Gateway; пауза учитывается"),
+      "watch":("healthy" if f.get("watch") else "optional" if f.get("watch_enabled") is False else "failed","Heartbeat Watch"),
+      "friday":("healthy" if f.get("friday") else "failed","Heartbeat Пятницы"),
+      "delivery":("healthy" if f.get("friday_watch") else "optional" if f.get("watch_enabled") is False else "failed","Heartbeat доставки"),
+      "qwen":("healthy" if q.get("worker_ready") and q.get("network_denied") else "unknown" if q.get("busy") else "failed","Локальный worker, без запуска модели"),
+      "freefall":("blocked" if ff_online and ff_perms is False else "healthy" if ff_online and ff_perms is True else "unknown" if ff_online else "failed" if ff_proc is False else "unknown","Требуется дать Freefall доступ к экрану и универсальный доступ" if ff_online and ff_perms is False else "Штатный сокет и preflight разрешений; процесс без ответа не дублируем"),
+      "desktop-commander":("ready" if dc is True else "failed" if dc is False else "unknown","Локальный процесс; облачная связь не подтверждается"),
+      "chrome":("optional","CDP по запросу; Chrome не открывается автоматически"),
+      "dify":("optional","Необязательный отдельный сервис"),
+      "google":("blocked" if f.get("drive")=="blocked" else "ready" if f.get("drive")=="connected" else "unknown","OAuth проверяется пользователем; U не расширяет доступ"),
+      "quota":("unknown","Резервы проверяются отдельно; U не тратит квоту")}
+ if not f:out.update({k:("unknown","Нет подтверждения локального состояния") for k in ("gateway","watch","friday","delivery")})
+ return out,q
+def restart(service,state):
+ if service not in LABELS or state not in ("running","loaded"):return False
+ args=["/bin/launchctl","kickstart"]
+ if state=="running":
+  if service not in RESTARTABLE_RUNNING:return False
+  args.append("-k")
+ args.append(f"gui/{os.getuid()}/{LABELS[service]}")
+ r=command(args,10);return bool(r and r.returncode==0)
+def cycle(root,prior=None,*,now=None,observe=probe,launch=launch_state,active=query_active,repair=restart,dry=False):
+ now=time.time() if now is None else now
+ try: prior=load(root) if prior is None else prior
+ except (OSError,ValueError,TypeError):prior=initial()
+ old={x.get("service"):x for x in prior.get("incidents",[]) if isinstance(x,dict)}
+ actions=list(prior.get("actions",[]))[-49:];items=[]
+ obs,q=observe(root);performed=False
+ paused=os.path.lexists(Path(root)/"recovery-u.pause")
+ for svc,(state,reason) in obs.items():
+  p=old.get(svc,{})
+  failures=0 if state!="failed" else int(p.get("failures",0))+1
+  attempts=int(p.get("attempts",0));next_retry=p.get("next_retry")
+  item={"service":svc,"label":NAMES[svc],"state":"healthy","reason":reason,"failures":failures,"attempts":attempts,"next_retry":next_retry,"updated_at":now,"requires_user":False}
+  if state in ("healthy","ready"):
+   item.update(state="recovered" if attempts else "healthy",attempts=0,next_retry=None)
+   if attempts:
+    actions.append({"service":svc,"action":"Повторная проверка","result":"Работа подтверждена" if state=="healthy" else "Локальный процесс подтверждён; связь не проверена","at":now})
+  elif state in ("optional","unknown","blocked"):
+   item.update(state="deferred" if state in ("optional","unknown") else "blocked",reason=reason,requires_user=state=="blocked")
+  else:
+   item.update(state="observing",reason=reason+"; подтверждение "+str(failures)+"/3")
+   if failures>=3:
+    ls=launch(svc)
+    if (svc not in RESTARTABLE_RUNNING and ls=="running") or ls not in ("running","loaded"):
+     item.update(state="blocked",reason="Процесс запущен без подтверждённой связи или служба не загружена; безопасный перезапуск не разрешён",requires_user=True)
+    elif active(root,pending=svc!="control") is not False or q.get("busy") or q.get("queued"):
+     item.update(state="deferred",reason="Активная/ожидающая работа или состояние неизвестно; U не прерывает")
+    elif attempts>=len(BACKOFF):
+     item.update(state="blocked",reason="Лимит безопасных попыток исчерпан",requires_user=True)
+    elif next_retry and now<next_retry:
+     item.update(state="deferred",reason="Пауза до следующей безопасной проверки")
+    elif paused:
+     item.update(state="deferred",reason="U на паузе для обслуживания")
+    elif performed:
+     item.update(state="deferred",reason="Одна восстановительная операция за цикл")
+    else:
+     if dry:item.update(state="deferred",reason="Dry-run: допустим штатный запуск")
+     else:
+      # Recheck activity and health immediately before the fixed action.
+      current,qq=observe(root)
+      if os.path.lexists(Path(root)/"recovery-u.pause") or current.get(svc,(None,None))[0]!="failed" or launch(svc)!=ls or active(root,pending=svc!="control") is not False or qq.get("busy") or qq.get("queued"):
+       item.update(state="deferred",reason="Состояние изменилось; действие отменено")
+      else:
+       performed=True;attempts+=1;ok=repair(svc,ls);item.update(state="repairing" if ok else "failed",reason="Штатный launchctl запуск; результат проверяется следующим циклом",attempts=attempts,next_retry=now+BACKOFF[attempts-1]);actions.append({"service":svc,"action":"Штатный запуск службы","result":"Команда принята; требует проверки" if ok else "Запуск не подтверждён","at":now})
+  items.append(item)
+ return {"state":"online","checked_at":now,"enabled":not dry and not paused,"incidents":items,"actions":actions[-50:],"summary":{"active":sum(i["state"] in ("observing","repairing","failed") for i in items),"blocked":sum(i["state"]=="blocked" for i in items),"recovered":sum(i["state"]=="recovered" for i in items)}}
+def main():
+ a=argparse.ArgumentParser();a.add_argument("--root",required=True);a.add_argument("--once",action="store_true");a.add_argument("--dry-run",action="store_true");args=a.parse_args();root=Path(args.root).resolve()
+ private(root,stat.S_ISDIR)
+ if args.dry_run:print(json.dumps(cycle(root,dry=True),ensure_ascii=False));return
+ fd=os.open(root/"recovery-u.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+ try:
+  private(root/"recovery-u.lock",stat.S_ISREG);fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+  while True:
+   save(root,cycle(root))
+   if args.once:break
+   time.sleep(INTERVAL)
+ finally:os.close(fd)
+if __name__=="__main__":main()

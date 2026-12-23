@@ -1292,6 +1292,10 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError,KeyError,TypeError):return self.json(400,{"error":"Черновик проекта не найден"})
             except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальное создание проекта недоступно"})
 
+        if path_only == "/api/recovery-u":
+            from recovery_u import read_status
+            return self.json(200,read_status(ROOT / ".jarvis-control"))
+
         if path_only == "/api/system/topology":
             try:return self.json(200,system_topology.snapshot(ROOT / ".jarvis-control",ff=ff_control.snapshot,chrome=lambda:chrome_cdp.request({"op":"status"}),dify=dify_local_status))
             except (OSError,ValueError,sqlite3.Error):return self.json(503,{"error":"Диагностика системы недоступна"})

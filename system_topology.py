@@ -130,6 +130,10 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
   qs="ready" if callable(Gate) else "unknown"
  except ImportError:qs="unknown"
  add("quality","Независимый контроль",qs,"Gate доступен; проверка выполняется по задаче после подтверждения независимого провайдера.","#runs")
+ from recovery_u import read_status as read_recovery
+ u=read_recovery(root);us=u.get("summary",{});repairing=any(x.get("state")=="repairing" for x in u.get("incidents",[]))
+ add("recovery-u","U · восстановление","running" if repairing and u.get("state")=="online" else "online" if u.get("state")=="online" and u.get("enabled") else "ready" if u.get("state")=="online" else "unknown","Инциденты: "+str(us.get("active",0))+" активных, "+str(us.get("blocked",0))+" требуют решения. Подтверждение после проверки.","#workflow")
+
  ops=counts(root,"cloud-project-ops.sqlite","cloud_ops","status")
  from dot_work_status import read as dot_status
  dw=dot_status(root);dot_active=max(int(ops.get("running",0)),dw["active"])
@@ -139,7 +143,9 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
  add("dot","Dot · облачные источники","running" if dot_active else "ready" if dot_known else "unknown",""+dot_label+"; очередь: "+str(ops.get("queued",0))+" ждёт, "+str(ops.get("done",0))+" завершено","#runs")
  ds=f.get("drive","unknown")
  add("drive","Google Drive · сохранение","online" if ds=="connected" else "unknown" if ds=="configured_unverified" else "blocked" if ds=="blocked" else "offline","Только файлы приложения (drive.file); чтение источников отдельно","#overview")
- add("freefall","Freefall",service(ff.get("online")),"Сокет ответил" if ff.get("online") else "Установлен, но сокет не отвечает" if ff.get("installed") else "Не установлен","#deck")
+ from recovery_u import freefall_permissions
+ fp=freefall_permissions() if ff.get("online") else None
+ add("freefall","Freefall","blocked" if ff.get("online") and fp is False else "ready" if ff.get("online") and fp is None else service(ff.get("online")),"macOS: требуется доступ к экрану и универсальный доступ" if fp is False else "Сокет ответил, разрешения подтверждены" if fp is True else "Сокет ответил, доступ не подтверждён" if ff.get("online") else "Установлен, но сокет не отвечает" if ff.get("installed") else "Не установлен","#deck")
  dc,detail=dc_fn();add("desktop-commander","Desktop Commander",dc,detail,"#deck")
  add("chrome","Chrome CDP",service(c.get("online")),"Локальная проверка состояния браузера","#deck")
  add("dify","Dify · optional","online" if d.get("reachable") else "optional","Отдельный диагностический сервис, не требуется конвейеру","#dify")
@@ -168,6 +174,7 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
   edge("roles",name,"author","Ролевая задача по утверждённой версии")
   edge(name,"quality","review","Независимая проверка другого провайдера")
  edge("control","roles","queue","Утверждённый конвейер проекта")
+ edge("recovery-u","control","health","Безопасное восстановление локальных служб")
  edge("control","dot","queue","Локальная очередь облачных операций")
  for name in ("drive","sheets","docs","freefall","chrome","desktop-commander","dify"):
   edge("control",name,"integration","Изолированное подключение",byid.get(name,{}).get("state","partial"))

@@ -48,3 +48,4 @@ body.jarvis-boot-active{overflow:hidden}
 @media(prefers-reduced-motion:reduce){.jarvis-boot *, .jarvis-boot::before{transition:none!important;animation:none!important}}
 .jb-service.ready .jb-light{background:#84c6ed}.jb-service.ready small{color:#9fd8f0}
 .jb-service.blocked .jb-light{background:#ff746f;box-shadow:0 0 8px #ff746f66}.jb-service.blocked small{color:#ffaaa5}.jb-service.optional small{color:#8ca1ac}
+.jb-service.running .jb-light{background:#7abfff;box-shadow:0 0 8px #7abfff99}.jb-service.running small{color:#9fd9ff}
