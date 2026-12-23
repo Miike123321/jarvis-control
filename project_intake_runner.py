@@ -47,9 +47,9 @@ def provider_verified(provider):
     if provider=="gemini":
         q=run_auth([cli,"usage","--json"])
         try:
-            groups=json.loads(q.stdout)["command"]["data"]["groups"]
-            remaining=min(float(b["remaining_fraction"]) for g in groups for b in g["buckets"])
-            return cli if remaining>=0.30 else None
+            from gemini_quota import parse_usage
+            quota=parse_usage(q.stdout)
+            return cli if quota and quota["ready"] else None
         except (AttributeError,ValueError,TypeError,KeyError):return None
     try:
         proc=subprocess.Popen([cli,"app-server"],cwd="/tmp",env=clean_env(),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,bufsize=1)

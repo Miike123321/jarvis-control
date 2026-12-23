@@ -27,15 +27,20 @@ def check_limits():
  try:
   from project_intake_runner import provider_verified
   codex=bool(provider_verified("codex"))
-  gemini=False;remaining=None
+  gemini=False;quota=None
   cli=find_cli("agy")
   if cli:
    auth=run_auth([cli,"login","--status"])
    gemini=bool(auth and auth.returncode==0 and "google oauth" in (auth.stdout+auth.stderr).lower())
    r=run_auth([cli,"usage","--json"])
-   try:remaining=round(100*min(float(b["remaining_fraction"]) for g in json.loads(r.stdout)["command"]["data"]["groups"] for b in g["buckets"]),1)
+   try:
+    from gemini_quota import parse_usage
+    quota=parse_usage(r.stdout)
    except (AttributeError,KeyError,ValueError,TypeError):pass
-  LIMITS={"checked_at":time.time(),"codex":{"ready":codex},"gemini":{"ready":bool(gemini and remaining is not None and remaining>=30),"remaining_pct":remaining,"authorized":gemini,"reserve_pct":30}}
+  quota=quota or {"ready":False,"remaining_pct":None,"source":"Antigravity CLI","group":"Gemini Models","window":"unknown","reset_at":None,"reserve_pct":30}
+  quota={k:v for k,v in quota.items() if k!="fraction"}
+  quota.update(ready=bool(gemini and quota["ready"]),authorized=gemini)
+  LIMITS={"checked_at":time.time(),"codex":{"ready":codex},"gemini":quota}
   return LIMITS
  finally:LOCK.release()
 def source_check(root,kind,project_id=None):
@@ -107,13 +112,20 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
  add("telegram","Пятница · Telegram",service(f.get("friday")),"Свежий heartbeat личного бота","#watch")
  worker=bool(q.get("worker_ready",q.get("ready")) and q.get("network_denied"))
  add("qwen","Qwen · общий worker","online" if worker else "partial" if f.get("local_model") else "offline",("Изоляция сети подтверждена; очередь "+str(q.get("queued",0))+"; выполнено "+str(q.get("done",0))) if worker else ("Локальная модель готова; общий worker пока не подтвердился" if f.get("local_model") else "Нет подтверждения готовности модели"),"#gateway")
- for name,label in (("codex","Codex"),("gemini","Gemini")):
+ for name,label in (("codex","Codex"),("gemini","Gemini · Antigravity")):
   v=m.get(name,{})
   fresh=LIMITS.get("checked_at") and time.time()-LIMITS["checked_at"]<600
   limit=LIMITS.get(name,{}) if fresh else {}
   st="running" if v.get("running") else "online" if limit.get("ready") else "blocked" if fresh and not limit.get("ready") else "unknown"
   detail=str(v.get("completed",0))+" реальных завершённых вызовов за 24ч"
-  if fresh and name=="gemini" and limit.get("remaining_pct") is not None:detail+=" · резерв "+str(limit["remaining_pct"])+"%"
+  if fresh and name=="gemini" and limit.get("remaining_pct") is not None:
+   detail+=" · Antigravity "+("недельный лимит" if limit.get("window")=="weekly" else "лимит Gemini Models")+": осталось "+str(limit["remaining_pct"])+"%, резерв "+str(limit.get("reserve_pct",30))+"%"
+   if limit.get("reset_at"):
+    try:
+     from datetime import datetime
+     from zoneinfo import ZoneInfo
+     detail+=" · сброс "+datetime.fromisoformat(limit["reset_at"]).astimezone(ZoneInfo("Europe/Kyiv")).strftime("%d.%m %H:%M")+" Киев"
+    except (ValueError,TypeError):pass
   elif not fresh:detail+=" · текущий лимит не проверен"
   elif st=="blocked":detail+=" · резерв/авторизация не подтверждены"
   add(name,label,st,detail,"#gateway")

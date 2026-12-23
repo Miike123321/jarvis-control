@@ -240,7 +240,7 @@
  // never becomes "online"; the art is intentionally decorative.
  const bootNodes=[
   ["control","Control"],["gateway","Gateway"],["watch","Watch"],["telegram","Пятница · Telegram"],["qwen","Qwen · локально"],
-  ["codex","Codex"],["gemini","Gemini"],["roles","Ролевой конвейер"],["quality","Независимый контроль"],
+  ["codex","Codex"],["gemini","Gemini · Antigravity"],["roles","Ролевой конвейер"],["quality","Независимый контроль"],
   ["dot","Dot"],["drive","Google Drive"],["sheets","Google Sheets"],["docs","Google Docs"],["chrome","Chrome CDP"],["freefall","Freefall"],["desktop-commander","Desktop Commander"],["efficiency","Эффективность"],["recovery-u","U · восстановление"],["dify","Dify · опционально"]
  ];
  const bootCore=["control","gateway","watch","telegram","qwen","roles"];

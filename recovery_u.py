@@ -135,11 +135,11 @@ def probe(root):
   pct=gm.get("remaining_pct");reserve=gm.get("reserve_pct",30);last=limits.get("checked_at")
   if isinstance(last,(int,float)) and 0<=time.time()-last<600:
    if gm.get("authorized") is False:
-    out["quota"]=("blocked","Gemini: Google OAuth не подтверждён, нужен вход владельца")
+    out["quota"]=("blocked","Gemini / Antigravity: Google OAuth не подтверждён, нужен вход владельца")
    elif isinstance(pct,(int,float)) and isinstance(reserve,(int,float)) and pct<reserve:
-    out["quota"]=("limited",f"Gemini: осталось {pct}%, защитный резерв {reserve}%; три связи ждут восстановления лимита, U проверяет автоматически")
+    out["quota"]=("limited",f"Gemini / Antigravity: осталось {pct}%, защитный резерв {reserve}%; три связи ждут восстановления лимита, U проверяет автоматически")
    elif gm.get("ready"):
-    out["quota"]=("healthy",f"Gemini: резерв {pct}% достаточен, подписочный маршрут доступен")
+    out["quota"]=("healthy",f"Gemini / Antigravity: резерв {pct}% достаточен, подписочный маршрут доступен")
   dy=next((x for x in top.get("nodes",[]) if x.get("id")=="dify"),{})
   if dy.get("state")=="online":out["dify"]=("healthy","Необязательный сервис отвечает")
   else:out["dify"]=("optional","Dify не требуется ни одной обязательной цепочке; не восстанавливаем ненужный сервис")
