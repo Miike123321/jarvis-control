@@ -6,7 +6,7 @@
   const POLL_MS = 12000;
   const NS = "http://www.w3.org/2000/svg";
   const labels = Object.freeze({
-    online: ["ready", "Готов"], ok: ["ready", "Готов"], ready: ["ready", "Готов"],
+    online: ["ready", "Готов"], ok: ["ready", "Готов"], ready: ["ready", "Готов к запуску"],
     connected: ["ready", "Подключён"], available: ["ready", "Доступен"], verified: ["ready", "Проверен"],
     running: ["running", "В работе"], active: ["running", "В работе"],
     busy: ["running", "Занят"], starting: ["running", "Запуск"],

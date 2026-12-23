@@ -35,7 +35,7 @@ def check_limits():
    r=run_auth([cli,"usage","--json"])
    try:remaining=round(100*min(float(b["remaining_fraction"]) for g in json.loads(r.stdout)["command"]["data"]["groups"] for b in g["buckets"]),1)
    except (AttributeError,KeyError,ValueError,TypeError):pass
-  LIMITS={"checked_at":time.time(),"codex":{"ready":codex},"gemini":{"ready":bool(gemini and remaining is not None and remaining>=30),"remaining_pct":remaining}}
+  LIMITS={"checked_at":time.time(),"codex":{"ready":codex},"gemini":{"ready":bool(gemini and remaining is not None and remaining>=30),"remaining_pct":remaining,"authorized":gemini,"reserve_pct":30}}
   return LIMITS
  finally:LOCK.release()
 def source_check(root,kind,project_id=None):
@@ -90,7 +90,7 @@ def dc_status():
   return ("ready","Локальный remote-процесс запущен; состояние серверной связи не подтверждено") if found else ("offline","Локальный remote-процесс не найден")
  except (OSError,subprocess.TimeoutExpired):return "unknown","Процесс не проверен"
 
-def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_fn=qwen_status,metrics_fn=metrics,dc_fn=dc_status):
+def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_fn=qwen_status,metrics_fn=metrics,dc_fn=dc_status,link_fn=None):
  root=Path(root);f=facts_fn(root);q=qwen_fn();m=metrics_fn(root);ff=ff or {}
  if facts_fn is facts and qwen_fn is qwen_status and metrics_fn is metrics:schedule_health_checks(root)
  try:c=chrome()
@@ -163,22 +163,36 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
  except (ImportError,OSError,ValueError):pass
  byid={x["id"]:x for x in nodes}
  edges=[]
+ try:
+  from qwen_link_probe import status as link_status
+  proof=link_fn(root) if link_fn is not None else link_status(root) if facts_fn is facts and qwen_fn is qwen_status and metrics_fn is metrics else {"current":False,"routes":{},"status":"unknown"}
+ except Exception:proof={"current":False,"routes":{},"status":"unknown"}
+ def route_ready(a,b):
+  # A defined route is not proof that a task traversed it.
+  states={byid[a]["state"],byid[b]["state"]}
+  for st in ("blocked","offline","unknown","partial","optional"):
+   if st in states:return "unknown" if st=="partial" else st
+  return "ready"
  def edge(a,b,kind,label,state=None):
-  if a in byid and b in byid:edges.append({"from":a,"to":b,"kind":kind,"label":label,"state":state or ("offline" if byid[b]["state"]=="offline" else "partial")})
+  if a in byid and b in byid:edges.append({"from":a,"to":b,"kind":kind,"label":label,"state":state or route_ready(a,b)})
  for a in ("control","gateway","telegram","watch"):
   n={"control":"offline","gateway":"gateway","telegram":"telegram","watch":"watch"}[a];src=q.get("sources",{}).get(n,{})
-  st="running" if src.get("inflight") else "online" if worker and src.get("done",0)>0 else "partial" if worker else "offline"
-  edge(a,"qwen","local","Общий worker; подтверждение по счётчикам источника",st)
+  # A current-generation adapter proof is stronger than worker counters.
+  status=proof.get("routes",{}).get(n,"pending") if proof.get("current") else "pending"
+  st="running" if worker and src.get("inflight") else "online" if worker and status=="passed" else "blocked" if worker and status=="failed" else route_ready(a,"qwen")
+  note=("Контрольная задача текущего процесса прошла; выполнено "+str(src.get("done",0))) if worker and status=="passed" else "Контрольная задача не прошла; U выполнит ограниченный повтор" if status=="failed" else "Маршрут общего worker; ждёт текущую контрольную задачу"
+  edge(a,"qwen","local",note,st)
  for name in ("codex","gemini"):
-  edge("gateway",name,"subscription","Подписочный маршрут без платного API",byid[name]["state"])
-  edge("roles",name,"author","Ролевая задача по утверждённой версии")
-  edge(name,"quality","review","Независимая проверка другого провайдера")
- edge("control","roles","queue","Утверждённый конвейер проекта")
- edge("recovery-u","control","health","Безопасное восстановление локальных служб")
- edge("control","dot","queue","Локальная очередь облачных операций")
+  edge("gateway",name,"subscription","Подписочный маршрут; проверены вход и доступный резерв",route_ready("gateway",name) if byid[name]["state"]!="online" else "online" if byid["gateway"]["state"]=="online" else route_ready("gateway",name))
+  edge("roles",name,"author","Роль настроена; выполняется после утверждения и проверки резерва")
+  edge(name,"quality","review","Независимая проверка по задаче; доступ должен быть подтверждён")
+ edge("control","roles","queue","Конвейер проверяет версии ролей; реальный запуск по утверждённому плану")
+ uc=next((x for x in u.get("incidents",[]) if x.get("service")=="control"),{})
+ edge("recovery-u","control","health","U проверяет HTTP и при сбоях запускает безопасное восстановление","online" if u.get("state")=="online" and u.get("enabled") and uc.get("state") in ("healthy","recovered") else "running" if uc.get("state")=="repairing" else route_ready("recovery-u","control"))
+ edge("control","dot","queue","Локальная очередь облачных действий; Dot подтверждает выполнение", "running" if ops.get("running") else "ready" if dot_known else "unknown")
  for name in ("drive","sheets","docs","freefall","chrome","desktop-commander","dify"):
-  edge("control",name,"integration","Изолированное подключение",byid.get(name,{}).get("state","partial"))
- edge("roles","efficiency","measurement","Оценка завершённой задачи")
+  edge("control",name,"integration","Изолированное подключение",byid.get(name,{}).get("state","unknown"))
+ edge("roles","efficiency","measurement","Автоанализ завершённых задач; выполняется по журналу")
  from plugin_inventory import snapshot as plugin_snapshot
  local=max(int(h.get("counts",{}).get("running",0)),sum(int(x.get("running",0)) for x in m.values())+int(bool(q.get("busy"))))
- return {"work":{"local_running":local,"local_queued":int(h.get("counts",{}).get("queued",0)),"dot_running":dot_active,"dot_known":dot_known,"dot_tasks":dw["tasks"]},"checked_at":time.time(),"nodes":nodes,"edges":edges,"catalogs":plugin_snapshot(root),"limits":LIMITS,"qwen":{k:q.get(k) for k in ("ready","worker_ready","status","network_denied","queued","busy","done","blocked","sources")},"models":m,"intake":intake,"cloud_queue":ops,"source_checks":SOURCE_CHECKS}
+ return {"link_proof":{"current":bool(proof.get("current")),"status":proof.get("status"),"routes":proof.get("routes",{}),"checked_at":proof.get("checked_at")},"health_checks":{"pending":PROBE_LOCK.locked(),"started_at":PROBE_LAST or None},"work":{"local_running":local,"local_queued":int(h.get("counts",{}).get("queued",0)),"dot_running":dot_active,"dot_known":dot_known,"dot_tasks":dw["tasks"]},"checked_at":time.time(),"nodes":nodes,"edges":edges,"catalogs":plugin_snapshot(root),"limits":LIMITS,"qwen":{k:q.get(k) for k in ("ready","worker_ready","status","network_denied","queued","busy","done","blocked","sources")},"models":m,"intake":intake,"cloud_queue":ops,"source_checks":SOURCE_CHECKS}

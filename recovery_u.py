@@ -4,7 +4,7 @@ from pathlib import Path
 from contextlib import closing
 INTERVAL=30
 LABELS={"control":"local.jarvis.control","gateway":"com.jarvis.gateway","watch":"com.jarvis.watch","friday":"com.jarvis.friday-chat","delivery":"com.jarvis.friday-watch","qwen":"com.jarvis.qwen-worker","desktop-commander":"local.jarvis.desktop-commander","freefall":"local.jarvis.freefall-login"}
-NAMES={"control":"Control","gateway":"Gateway","watch":"Watch","friday":"Пятница · Telegram","delivery":"Доставка Watch","qwen":"Qwen","desktop-commander":"Desktop Commander","freefall":"Freefall","chrome":"Chrome CDP","dify":"Dify","google":"Google OAuth","quota":"Резервы моделей"}
+NAMES={"control":"Control","gateway":"Gateway","watch":"Watch","friday":"Пятница · Telegram","delivery":"Доставка Watch","qwen":"Qwen","desktop-commander":"Desktop Commander","freefall":"Freefall","chrome":"Chrome CDP","dify":"Dify","google":"Google OAuth","quota":"Резервы моделей","qwen-links":"Qwen · связи при запуске"}
 BACKOFF=(60,300,1200)
 RESTARTABLE_RUNNING={"control","gateway","watch","friday","delivery","qwen"}
 DBS=(("project-chat-queue.sqlite","tasks","state"),("intake.sqlite","intake_runs","phase"),("artifact-exports.sqlite","tasks","state"),("model-execution.sqlite","jobs","state"),("gateway.sqlite","gateway_requests","status"),("friday-offline.sqlite","messages","status"),("cloud-project-ops.sqlite","cloud_ops","status"),("state.sqlite","remote_tasks","status"))
@@ -128,6 +128,27 @@ def probe(root):
       "google":("blocked" if f.get("drive")=="blocked" else "ready" if f.get("drive")=="connected" else "unknown","OAuth проверяется пользователем; U не расширяет доступ"),
       "quota":("unknown","Резервы проверяются отдельно; U не тратит квоту")}
  if not f:out.update({k:("unknown","Нет подтверждения локального состояния") for k in ("gateway","watch","friday","delivery")})
+ # Consume actual local topology metadata, never call paid models or override quota.
+ top=get_json(8765,"/api/system/topology")
+ if isinstance(top,dict):
+  limits=top.get("limits") or {};gm=limits.get("gemini") or {}
+  pct=gm.get("remaining_pct");reserve=gm.get("reserve_pct",30);last=limits.get("checked_at")
+  if isinstance(last,(int,float)) and 0<=time.time()-last<600:
+   if gm.get("authorized") is False:
+    out["quota"]=("blocked","Gemini: Google OAuth не подтверждён, нужен вход владельца")
+   elif isinstance(pct,(int,float)) and isinstance(reserve,(int,float)) and pct<reserve:
+    out["quota"]=("limited",f"Gemini: осталось {pct}%, защитный резерв {reserve}%; три связи ждут восстановления лимита, U проверяет автоматически")
+   elif gm.get("ready"):
+    out["quota"]=("healthy",f"Gemini: резерв {pct}% достаточен, подписочный маршрут доступен")
+  dy=next((x for x in top.get("nodes",[]) if x.get("id")=="dify"),{})
+  if dy.get("state")=="online":out["dify"]=("healthy","Необязательный сервис отвечает")
+  else:out["dify"]=("optional","Dify не требуется ни одной обязательной цепочке; не восстанавливаем ненужный сервис")
+ try:
+  from qwen_link_probe import status as link_status
+  link=link_status(root);passed=sum(x=="passed" for x in link["routes"].values())
+  state="healthy" if link["current"] and link["status"]=="passed" else "blocked" if link["current"] and link["status"]=="failed" and link["attempts"]>=2 else "unknown"
+  out["qwen-links"]=(state,str(passed)+"/4 локальных связей; проверки только на текущем worker, без API")
+ except Exception:out["qwen-links"]=("unknown","Проверка маршрутов ещё не подтверждена")
  return out,q
 def restart(service,state):
  if service not in LABELS or state not in ("running","loaded"):return False
@@ -154,8 +175,8 @@ def cycle(root,prior=None,*,now=None,observe=probe,launch=launch_state,active=qu
    item.update(state="recovered" if attempts else "healthy",attempts=0,next_retry=None)
    if attempts:
     actions.append({"service":svc,"action":"Повторная проверка","result":"Работа подтверждена" if state=="healthy" else "Локальный процесс подтверждён; связь не проверена","at":now})
-  elif state in ("optional","unknown","blocked"):
-   item.update(state="deferred" if state in ("optional","unknown") else "blocked",reason=reason,requires_user=state=="blocked")
+  elif state in ("optional","unknown","blocked","limited"):
+   item.update(state="deferred" if state in ("optional","unknown","limited") else "blocked",reason=reason,requires_user=state=="blocked")
   else:
    item.update(state="observing",reason=reason+"; подтверждение "+str(failures)+"/3")
    if failures>=3:
@@ -191,6 +212,11 @@ def main():
  try:
   private(root/"recovery-u.lock",stat.S_ISREG);fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
   while True:
+   if not os.path.lexists(root/"recovery-u.pause"):
+    try:
+     from qwen_link_probe import maybe_probe
+     maybe_probe(root)
+    except Exception:pass
    save(root,cycle(root))
    if args.once:break
    time.sleep(INTERVAL)

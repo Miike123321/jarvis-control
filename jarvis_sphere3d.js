@@ -251,7 +251,16 @@
   const classify=state=>state==="running"?"running":["online","connected"].includes(state)?"online":["ready","verified","ok"].includes(state)?"ready":["offline","not_connected","stopped","disabled","unconfigured","unavailable"].includes(state)?"offline":["blocked","failed","error"].includes(state)?"blocked":state==="optional"?"optional":["partial","degraded","waiting","configured","installed"].includes(state)?"partial":"unknown";
   const rows=bootNodes.map(([id,label])=>({id,label,state:classify((map.get(id)||(id==="desktop-commander"?map.get("dc"):null))?.state)}));
   const coreReady=bootCore.every(id=>{const state=rows.find(x=>x.id===id).state;return ["online","running"].includes(state)||(["control","roles","qwen"].includes(id)&&state==="ready")});
-  return {fresh,checked:fresh?checked:null,rows,coreReady,online:rows.filter(x=>x.state==="online").length,running:rows.filter(x=>x.state==="running").length,ready:rows.filter(x=>x.state==="ready").length,attention:rows.filter(x=>!["online","running","ready","optional"].includes(x.state)).length};
+  const linkIds=[["control","Control Offline"],["gateway","Gateway"],["telegram","Telegram"],["watch","Watch"]];
+  const edges=fresh&&Array.isArray(raw?.edges)?raw.edges:[];
+  const links=linkIds.map(([id,label])=>({id,label,state:classify(edges.find(e=>e.from===id&&e.to==="qwen")?.state)}));
+  const confirmed=raw?.link_proof?.current===true?raw.link_proof.routes:null;
+  const keys={control:"offline",gateway:"gateway",telegram:"telegram",watch:"watch"};
+  if(confirmed)for(const x of links)if(confirmed[keys[x.id]]==="passed")x.state="online";
+  const routeProof=links.filter(x=>x.state==="online").length;
+  const probesPending=!!raw?.health_checks?.pending;
+  const allChecksReady=coreReady&&routeProof===4&&!!fresh&&!probesPending;
+  return {fresh,checked:fresh?checked:null,rows,coreReady,allChecksReady,links,routeProof,probesPending,online:rows.filter(x=>x.state==="online").length,running:rows.filter(x=>x.state==="running").length,ready:rows.filter(x=>x.state==="ready").length,attention:rows.filter(x=>!["online","running","ready","optional"].includes(x.state)).length};
  }
  function drawAssembly(ctx,t,progress){
   const p=clamp(progress,0,1),settle=1-Math.pow(1-p,3),transform=rotation(.48,.68+t*.115,-.19+t*.016);
@@ -284,7 +293,8 @@
   const state=el("div","jb-state","Проверяем реальные сервисы…"),meter=el("div","jb-track"),bar=el("div","jb-bar");
   state.setAttribute("role","status");meter.setAttribute("aria-hidden","true");meter.append(bar);visual.append(state,meter);
   const panel=el("section","jb-panel"),grid=el("div","jb-grid"),stamp=el("p","jb-stamp","Ожидание ответа Control");
-  panel.append(el("p","jb-kicker","LIVE  /  SERVICE CHECK"),el("h2","","Подключения"),grid,stamp);
+  const linkStamp=el("p","jb-stamp","Связи Qwen: ожидаем проверки 0/4");linkStamp.setAttribute("role","status");
+  panel.append(el("p","jb-kicker","LIVE  /  SERVICE CHECK"),el("h2","","Подключения"),grid,linkStamp,stamp);
   stage.append(visual,panel);overlay.append(header,stage,el("footer","jb-footer","Сфера — визуализация запуска. Статусы — проверка локальных сервисов; ограничения не скрыты."));
   document.body.append(overlay);document.body.classList.add("jarvis-boot-active");
   const inertNodes=[...document.body.children].filter(x=>x!==overlay&&["MAIN","ASIDE"].includes(x.tagName)).map(x=>[x,x.inert]);
@@ -293,10 +303,11 @@
   const media=global.matchMedia?.("(prefers-reduced-motion: reduce)"),ctx=sphere.getContext("2d");
   if(!ctx){sphere.hidden=true;fallback.hidden=false}else fallback.hidden=true;
   let model=summarizeBoot(null),done=false,closing=false,frame=0,lastPaint=0,request=null;
-  const started=performance.now(),MIN=media?.matches?700:3200,MAX=12000,statusLabels={online:"В сети",running:"В работе",ready:"Готов локально",blocked:"Заблокирован",optional:"Не требуется",offline:"Не в сети",partial:"Ограничен / проверка",unknown:"Не подтверждён"};
+  const started=performance.now(),MIN=media?.matches?700:3200,MAX=25000,statusLabels={online:"В сети",running:"В работе",ready:"Готов локально",blocked:"Заблокирован",optional:"Не требуется",offline:"Не в сети",partial:"Ограничен / проверка",unknown:"Не подтверждён"};
   function update(){
    grid.replaceChildren();
    for(const r of model.rows){const row=el("div","jb-service "+r.state);row.append(el("i","jb-light"),el("span","",r.label),el("small","",statusLabels[r.state]));grid.append(row)}
+   linkStamp.textContent="Связи Qwen: "+model.routeProof+"/4 подтверждено · "+model.links.map(x=>x.label+" "+(x.state==="online"?"✓":x.state==="blocked"?"!":"…")).join("  ·  ");
    companion.dataset.status=model.rows.find(x=>x.id==="telegram")?.state||"unknown";
    stamp.textContent=model.fresh?"Срез "+new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(model.checked)+" · "+model.online+" в сети · "+model.ready+" готово локально"+(model.running?" · "+model.running+" в работе":""):"Свежий срез не подтверждён";
   }
@@ -310,7 +321,7 @@
   function finish(skipAnimation=false){
    if(done||closing)return;closing=true;clearInterval(pollTimer);clearInterval(tickTimer);clearTimeout(deadline);request?.abort();
    if(skipAnimation||media?.matches){cleanup();return}
-   state.textContent=model.coreReady?(model.attention?"Ядро готово · есть ограничения":"Ядро готово"):"Панель открывается · часть сервисов не подтверждена";
+   state.textContent=model.allChecksReady?(model.attention?"Ядро готово · есть ограничения":"Ядро готово"):"Панель открывается · часть сервисов не подтверждена";
    bar.style.width="100%";
    const target=document.querySelector("#jarvis-orbit-home .jo-sphere3d"),a=sphere.getBoundingClientRect(),b=target?.getBoundingClientRect();
    if(b&&b.width>10&&b.top<innerHeight&&b.bottom>0&&sphere.animate&&!sphere.hidden){
@@ -331,8 +342,8 @@
    if(done||closing)return;
    const elapsed=performance.now()-started;
    bar.style.width=Math.min(96,Math.round(elapsed/MAX*100))+"%";
-   if(model.coreReady){state.textContent=model.attention?"Ядро готово · часть подключений ограничена":"Ядро готово";if(elapsed>=MIN)finish()}
-   else state.textContent=model.fresh?"Инициализация · проверяем обязательные сервисы":"Ожидание свежего среза…";
+   if(model.allChecksReady){state.textContent=model.attention?"Ядро готово · часть подключений ограничена":"Ядро готово";if(elapsed>=MIN)finish()}
+   else state.textContent=model.fresh?(model.coreReady?"Проверяем реальные связи · "+model.routeProof+"/4 локальных маршрута":"Инициализация · проверяем обязательные сервисы"):"Ожидание свежего среза…";
   }
   function paint(now){
    if(done)return;const t=(now-started)/1000;

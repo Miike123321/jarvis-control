@@ -24,6 +24,12 @@ console.log("3D geometry, perspective/depth, stable topology, changed time proje
 const now=Date.now(),nodes=["control","gateway","watch","telegram","qwen","roles"].map(id=>({id,state:"online"}));
 const ok=m.summarizeBoot({checked_at:now,nodes},now);
 assert(ok.coreReady&&ok.fresh&&ok.online===6&&ok.attention>0);
+assert(!ok.allChecksReady);
+const edges=["control","gateway","telegram","watch"].map(from=>({from,to:"qwen",state:"online"}));
+assert(m.summarizeBoot({checked_at:now,nodes,edges,health_checks:{pending:false}},now).allChecksReady);
+assert(!m.summarizeBoot({checked_at:now,nodes,edges,health_checks:{pending:true}},now).allChecksReady);
+assert(!m.summarizeBoot({checked_at:now,nodes,edges:edges.slice(0,3)},now).allChecksReady);
+
 assert(!m.summarizeBoot({checked_at:now-61000,nodes},now).coreReady);
 assert(!m.summarizeBoot({checked_at:now,nodes:nodes.map(n=>n.id==="gateway"?{...n,state:"ready"}:n)},now).coreReady);
 assert(m.summarizeBoot({checked_at:now,nodes:[...nodes,{id:"dc",state:"ready"}]},now).rows.find(x=>x.id==="desktop-commander").state==="ready");
