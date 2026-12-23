@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const sections = {
-    overview: "Проекты", decisions: "Центр решений", setup: "Установка", telegram: "Telegram", agents: "Исполнители",
+    overview: "Проекты", gateway: "JARVIS Gateway", watch: "JARVIS Watch", decisions: "Центр решений", setup: "Установка", telegram: "Telegram", agents: "Исполнители",
     deck: "Устройства", runs: "Журнал", workflow: "Система",
     efficiency: "Система", dify: "Система", resources: "Журнал"
   };

@@ -38,3 +38,8 @@ PRODUCT_BACKLOG.md
 .env.*
 *.session
 *.session-journal
+
+# Optional renderer test dependencies and bot state
+artifact_deps
+.jarvis-friday/
+local-llm/

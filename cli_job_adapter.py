@@ -11,6 +11,7 @@ class JobSpec:
     prompt:str
     write_files:tuple[str,...]=()
     timeout:int=180
+    effort:str|None=None
 
 def build_command(job:JobSpec,approved_root:Path,cli:str):
     approved=approved_root.resolve(strict=True);cwd=job.workdir.resolve(strict=True)
@@ -25,13 +26,23 @@ def build_command(job:JobSpec,approved_root:Path,cli:str):
         p=cwd/name
         if p.is_symlink() or not p.resolve().is_relative_to(cwd):raise ValueError("unsafe write path")
         allowed.append(str(p))
+    if job.effort not in (None,"low","medium","high"):raise ValueError("unsupported reasoning effort")
     if job.provider=="codex":
         # Codex workspace-write protects the working root but is not an exact-file permission.
         # Caller must verify all changed files against allowlist before acceptance.
-        args=[cli,"exec","--skip-git-repo-check","--sandbox","workspace-write" if allowed else "read-only","--json",job.prompt]
+        args=[cli,"exec","--skip-git-repo-check","--sandbox","workspace-write" if allowed else "read-only","--json"]
+        if not allowed:
+            # Text-only prompts must not reach connected apps or shell even via Code Mode.
+            # Ignore user config for this isolated invocation; retain official local authentication.
+            args+=["--ignore-user-config","--disable","shell_tool","--disable","apps","--disable","code_mode_host","--disable","code_mode","--disable","incremental_exec_tools","--disable","incremental_tools","--disable","incremental_tools_legacy","--disable","plugins","--disable","hooks","--no-subagents","--no-read-memories","--web-search","disabled","--ephemeral"]
+        if job.effort:args+=["--effort",job.effort]
+        args+=[job.prompt]
     elif job.provider=="gemini":
         args=[cli,"--sandbox","--mode","accept-edits" if allowed else "plan","--output-format","json","--print-timeout",str(job.timeout)+"s"]
         if allowed:args+=["--settings",json.dumps({"permissions":{"allow":["write_file("+p+")" for p in allowed]}})]
+        else:
+            args+=["--no-server","--settings",json.dumps({"modelProvider":"","permissions":{"deny":["read_file(*)","write_file(*)","command(*)","unsandboxed(*)","read_url(*)","execute_url(*)","download_url(*)","mcp(*)"]}})]
+        if job.effort:args+=["--effort",job.effort]
         args+=["-p",job.prompt]
     else:raise ValueError("unsupported official CLI")
     return args,cwd,tuple(allowed)
@@ -87,4 +98,12 @@ def run_staged_job(job,approved_root,cli,*,subscription_verified=False,popen=sub
     if len(stdout)>8_000_000:return {"status":"blocked","reason":"oversized_response"}
     if job.provider=="gemini" and ("auto-denied" in stderr or "no output produced" in stderr):
         return {"status":"blocked","reason":"permission_denied"}
+    if not job.write_files and job.provider=="codex":
+        for line in stdout.splitlines():
+            try:event=json.loads(line)
+            except ValueError:continue
+            if event.get("type") in ("item.started","item.completed"):
+                kind=event.get("item",{}).get("type")
+                if kind not in (None,"agent_message","reasoning","error"):
+                    return {"status":"blocked","reason":"unexpected_tool_attempt"}
     return parse_gemini(process.returncode,stdout) if job.provider=="gemini" else parse_codex(process.returncode,stdout)

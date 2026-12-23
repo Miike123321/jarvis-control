@@ -19,7 +19,7 @@ function model(p={},d={},f={},readAt=""){
  return {id:text(p.id),name:text(p.name),owner:text(p.owner),status:text(p.status),deadline:text(p.deadline),priority:text(p.priority),origin:text(p.origin),next:text(f.task||d.task||p.action),related:text(d.related||p.related),readAt:text(readAt),discussionAt:text(d.updatedAt),sections,waiting};
 }
 function open(p,d,f,readAt,opts={}){
- let m=model(p,d,f,readAt), current="overview",enriched=null;
+ let m=model(p,d,f,readAt), current="overview",enriched=null,pendingStoryboardId=null,sbMount=null,activeDiagram=null;
  const old=document.getElementById("jarvis-project-workspace");if(old){if(old.open)old.close();old.remove()}
  const dialog=document.createElement("dialog");dialog.id="jarvis-project-workspace";dialog.className="jpw cockpit";dialog.setAttribute("aria-labelledby","cockpit-name");
  const el=(tag,cls,content)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(content!==undefined)x.textContent=text(content);return x};
@@ -88,14 +88,16 @@ function open(p,d,f,readAt,opts={}){
    else if(current==="history"){panel.append(el("h3","","Последнее обновление обсуждения"),el("p","",m.discussionAt||"Нет подтверждённой даты"))}
    else if(current!=="decisions"){for(const item of m.sections[current]||[]){const line=el("div","jpw-item"),a=el("a","",item.label+" ↗");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";line.append(a);panel.append(line)}if(!(m.sections[current]||[]).length)panel.append(el("p","jpw-muted","Подтверждённых материалов пока нет."))}
   }
+  if(current==="diagrams"&&activeDiagram&&window.JarvisProjectChat?.renderDiagramArtifact){panel.prepend(window.JarvisProjectChat.renderDiagramArtifact(activeDiagram))}
   if(current==="decisions"&&window.JarvisDecisionCenter?.mountProject){const area=el("div","cockpit-decisions");panel.append(area);window.JarvisDecisionCenter.mountProject(area,m.id)}
-  if(current==="presentations"&&window.JarvisStoryboard){const block=el("div","sb-root");panel.append(block);window.JarvisStoryboard.mount(block,m.id)}
+  if(current==="presentations"&&window.JarvisStoryboard){const initId=pendingStoryboardId;pendingStoryboardId=null;if(!sbMount){sbMount=el("div","sb-root");panel.append(sbMount);window.JarvisStoryboard.mount(sbMount,m.id,initId?{initialDraftId:initId}:{})}else{panel.append(sbMount);sbMount._jarvisStoryboardResume?.();if(initId)sbMount._jarvisStoryboardOpen?.(initId)}}
   panel.scrollTop=priorScroll;
  }
  dialog.cockpitAbort=new AbortController();
  for(const id of ["project-editor","waiting-editor"]){const e=document.getElementById(id);if(e)e.addEventListener("close",()=>{if(!dialog.isConnected||!opts.getCurrent)return;const state=opts.getCurrent();m=model(p,state.d,state.f,readAt);render()},{signal:dialog.cockpitAbort.signal})}
  document.body.append(dialog);dialog.addEventListener("close",()=>{dialog.cockpitAbort?.abort();dialog.remove()},{once:true});
- render();dialog.showModal();if(window.JarvisProjectChat)window.JarvisProjectChat.mount(chat,m.id);
+ function openStoryboardDraft(id){if(!id)return;if(current==="presentations"&&sbMount&&typeof sbMount._jarvisStoryboardOpen==="function"){sbMount._jarvisStoryboardOpen(id);return}pendingStoryboardId=id;switchTo("presentations")}
+ render();dialog.showModal();if(window.JarvisProjectChat)window.JarvisProjectChat.mount(chat,m.id,{onOpenStoryboard:openStoryboardDraft,onOpenDiagram:art=>{activeDiagram=art;switchTo("diagrams")}});
  if(window.JarvisProjectBundle)window.JarvisProjectBundle.load(m.id).then(data=>{if(data&&dialog.isConnected){enriched=data;render()}});
  return dialog;
 }

@@ -23,13 +23,21 @@ python3 demo.py
 ```
 Open **http://127.0.0.1:8766/**. No subscription, account, token, API key, or production data is needed to explore the demo. It includes an explicitly fictional portfolio; it blocks model calls and external writes.
 
-### What's new
-- **Project Cockpit:** one-click cards, collapsible waiting list, persistent project-specific conversation, eight views, local decision and storyboard editors, source previews.
-- **Harness foundations:** SQLite durable queue with explicit lease/checkpoint/retry semantics, isolated model CLI adapter, structured project intake and cross-provider quality gate primitives.
-- **Setup:** guided readiness checks, no simulated connection proof.
-- **In development:** actual local provider gateway (mock only today), live Telegram Watch, automatic artifact generation, Miro/Drive writes, and full workflow orchestration. None is advertised as working end-to-end.
+### What's new — Harness+ / Friday
 
-In normal mode, project conversation uses an already authenticated official Codex subscription CLI; work is queued locally, and answer generation uses an isolated read-only job. No direct model API key is required for that chat. Model availability and limits depend on your own account. Results propose changes rather than apply external edits. Read [UX design principles](UX_GUIDE.md), [harness](DURABLE_TASKS.md), [setup](SETUP_WIZARD.md), and [project workspace](PROJECT_WORKSPACE.md).
+- **Project Cockpit:** a project-specific workspace with an always-available chat, requirements, decisions, diagrams, roadmap, presentations and history.
+- **Friday Offline Mode:** local Qwen inference on Apple Silicon with network access denied at the inference process. Read cached project materials, discuss a project, save and revise a local decision, task, note or document, then hand it over for review when connected. Nothing publishes automatically.
+- **AUTO routing:** exact saved fields cost no model call, routine questions can use Friday, complex deliverables use an official subscription CLI, and explicit cloud-source tasks can enter an owner-approved connector queue.
+- **New project intake:** one brief, durable Architect → BA/PO → PM → artifacts → independent review → owner approval; explicit registration can be queued to a separately configured authorized connector worker.
+- **Anti-Slop Gate:** deterministic validation, opposite-provider high-effort review, one repair attempt, explicit approval. If quota or review is unavailable the proposal is blocked, not silently approved.
+- **Gateway:** personal loopback text-only OpenAI-compatible endpoint, scoped revocable local keys, rate limits, idempotency, and a 30% subscription reserve. Uses official Codex and Antigravity CLI routes; no paid API fallback.
+- **Watch:** optional local event listener for explicitly allowlisted Telegram work chats; deduplication, pause, private review queue and separate user-authorized delivery. It never replies to a work group.
+- **Harness journal:** persistent queues, fenced leases, recovery of accepted unstarted jobs, and a visible uncertain-result state rather than blind retries.
+- **Artifacts:** real editable PPTX/DOCX from approved revisions. Optional Google Drive save uses official Desktop OAuth or an explicit private connector-worker handoff. Existing source files are not overwritten.
+
+The core and safe demo run without model credentials. The local model, paid-included subscription CLIs, Telegram sessions, Drive credentials and any external connector worker are independently configured by the operator. A local API key issued by Gateway is not an OpenAI/Google key. The **cloud operations queue is an adapter contract**: a separately configured authorized connector worker must claim and verify the requested operation; installation by itself does not connect Drive or Miro. Supported requests are explicit priority edits, source refresh, approved artifact import, registration of an approved new project, exact reviewed text append, precise Trello stage transition and a new reviewed Miro diagram copy. All are bounded and revision-checked.
+
+Read [Friday offline setup](FRIDAY_OFFLINE.md), [Watch](WATCH_RUNTIME.md), [artifact export](ARTIFACT_EXPORT.md), [quality control](QUALITY_RUNTIME.md), [UX guide](UX_GUIDE.md), and [setup](SETUP_WIZARD.md).
 
 **Privacy:** the public tree contains code and synthetic examples only. Keep your real registry, source previews, credentials and local databases outside Git. The app binds to loopback; don't expose it directly to the internet. Configure integrations yourself.
 

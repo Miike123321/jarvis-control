@@ -14,11 +14,21 @@
   <link rel="stylesheet" href="/project_workspace_ui.css?v=cockpit-2030-1">
   <script src="/app.js" defer></script>
   <script src="/shell.js" defer></script>
+  <link rel="stylesheet" href="/harness_ui.css">
+  <script src="/harness_ui.js" defer></script>
+  <link rel="stylesheet" href="/gateway_ui.css">
+  <script src="/gateway_ui.js" defer></script>
+  <link rel="stylesheet" href="/watch_ui.css">
+  <script src="/watch_ui.js" defer></script>
+  <link rel="stylesheet" href="/artifact_ui.css">
+  <script src="/artifact_ui.js" defer></script>
   <script src="/storyboard_ui.js" defer></script>
   <script src="/project_chat_ui.js?v=cockpit-2030-1" defer></script>
   <script src="/project_bundle_ui.js?v=cockpit-2030-1" defer></script>
   <script src="/project_workspace_ui.js?v=cockpit-2030-1" defer></script>
   <script src="/decision_center.js?v=cockpit-2030-1" defer></script>
+  <link rel="stylesheet" href="/project_intake_ui.css">
+  <script src="/project_intake_ui.js" defer></script>
   <script src="/projects.js?v=cockpit-2030-1" defer></script>
   <script src="/workflow.js" defer></script>
   <script defer src="/ff.js"></script>
@@ -34,6 +44,8 @@
     </a>
     <nav aria-label="Разделы панели">
       <a href="#overview"><svg class="ui-icon" aria-hidden="true"><use href="#i-home"/></svg><span>Проекты</span></a>
+      <a href="#gateway"><svg class="ui-icon" aria-hidden="true"><use href="#i-system"/></svg><span>Gateway</span></a>
+      <a href="#watch"><svg class="ui-icon" aria-hidden="true"><use href="#i-arrow"/></svg><span>Watch</span></a>
       <a href="#decisions"><svg class="ui-icon" aria-hidden="true"><use href="#i-arrow"/></svg><span>Центр решений</span></a>
       <a href="#agents"><svg class="ui-icon" aria-hidden="true"><use href="#i-agents"/></svg><span>Исполнители</span></a>
       <a href="#deck"><svg class="ui-icon" aria-hidden="true"><use href="#i-devices"/></svg><span>Устройства</span></a>
@@ -72,11 +84,14 @@
 
     <div class="error" id="notice" role="status" hidden></div>
 
+    <section class="view-section panel" data-view="gateway" id="gateway"><div id="gateway-main"></div></section>
+    <section class="view-section panel" data-view="watch" id="watch"><div id="watch-main"></div></section>
     <section class="view-section panel" data-view="setup" id="setup"><div id="jarvis-setup-mount"></div></section>
 
     <section class="view-section" data-view="decisions" id="decisions"><div id="jarvis-decisions"></div></section>
 
     <section class="home-view view-section" data-view="overview" id="overview">
+      <a href="#runs" class="harness-overview secondary" id="harness-overview" hidden></a>
       <div class="hero portfolio-hero">
         <div class="hero-copy">
           <div class="hero-kicker"><span class="signal"></span> J.A.R.V.I.S. / CONTROL ROOM</div>
@@ -121,7 +136,7 @@
       <div class="portfolio-tools">
         <label class="project-search"><span class="sr-only">Поиск проектов</span><input id="project-search" type="search" placeholder="Поиск по проектам"></label>
         <div class="portfolio-controls"><label class="sort-label">Порядок <select id="project-sort"><option value="priority">По приоритету</option><option value="manual">Вручную</option></select></label><label class="deferred-toggle"><input type="checkbox" id="show-deferred"> Отложенные</label>
-        <button type="button" class="secondary" id="refresh-projects">Обновить из Google</button></div>
+        <button type="button" class="primary" id="new-project-intake">＋ Новый проект</button><button type="button" class="secondary" id="refresh-projects">Обновить из Google</button></div>
       </div>
       <p id="portfolio-message" class="portfolio-message" role="status" hidden></p>
       <div id="project-grid" class="project-grid" aria-live="polite"><p>Загрузка Реестра…</p></div>
@@ -306,6 +321,7 @@
       </div>
     </section>
 
+    <section class="view-section panel harness-panel" data-view="runs"><div class="panel-head"><div><div class="eyebrow">HARNESS+ / ОЧЕРЕДИ</div><h2>Задачи и восстановление</h2></div></div><div id="harness-main">Загрузка…</div></section>
     <div class="view-section workspace" id="runs" data-view="runs">
       <section class="panel trace">
         <div class="panel-head">

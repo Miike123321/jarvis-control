@@ -56,6 +56,9 @@ def main():
                 if path == "/api/setup/status":
                     if not self.valid_host():return self.json(403,{"error":"Local access only"})
                     return self.json(200,{"backendAvailable":True,"backendHealth":{"status":"ok","checkedAt":now},"steps":{}})
+                if path=="/api/gateway":
+                    if not self.valid_host():return self.json(403,{"error":"Local access only"})
+                    return self.json(200,{"online":False,"routes":[],"keys":[],"usage_24h":{},"daily_global":0,"daily_client":0})
                 if path in ("/api/devices","/api/freefall","/api/chrome","/api/dify/status","/api/telegram/workspace"):
                     if not self.valid_host():return self.json(403,{"error":"Local access only"})
                     return self.json(200,{"nodes":[],"online":False,"configured":False,"reachable":False})

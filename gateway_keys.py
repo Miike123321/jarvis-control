@@ -53,6 +53,18 @@ class GatewayKeys:
         with closing(self._connect()) as db:
             rows=db.execute("SELECT id,name,scopes,cap,expires,revoked,created FROM client_keys ORDER BY created,id").fetchall()
             return [dict(r,scopes=json.loads(r["scopes"]),revoked=bool(r["revoked"])) for r in rows]
+    def inspect(self,token,route=None):
+        try:
+            if not isinstance(token,str) or not re.fullmatch(r"jarvis_[A-Za-z0-9_-]{43}",token):return {"ok":False,"reason":"invalid_key"}
+            if route is not None:route=self._scope(route)
+            digest=self._digest(token)
+        except (ValueError,UnicodeError):return {"ok":False,"reason":"invalid_route"}
+        with closing(self._connect()) as db:
+            row=db.execute("SELECT * FROM client_keys WHERE digest=?",(digest,)).fetchone()
+            if not row or row["revoked"] or (row["expires"] is not None and self.clock()>=row["expires"]):return {"ok":False,"reason":"invalid_key"}
+            scopes=json.loads(row["scopes"])
+            if route is not None and route not in scopes and route.split("/")[0]+"/*" not in scopes:return {"ok":False,"reason":"scope_denied"}
+            return {"ok":True,"key_id":row["id"],"scopes":scopes}
     def authorize(self,token,route):
         """Atomically authorize one request; accepts exact routes or provider/*."""
         try:

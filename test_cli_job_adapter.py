@@ -29,4 +29,14 @@ class CLIAdapterTests(unittest.TestCase):
   def factory(*a,**kw):
    self.assertEqual(kw["cwd"],self.work.resolve());self.assertIsNotNone(kw["stdin"]);return Fake()
   self.assertEqual(run_staged_job(j,self.root,"agy",subscription_verified=True,popen=factory)["reason"],"permission_denied")
+ def test_text_job_blocks_tool_attempt(self):
+  j=JobSpec("codex",self.work,"test")
+  args,_,_=build_command(j,self.root,"codex")
+  for flag in ("shell_tool","apps","code_mode_host","code_mode","plugins","--no-subagents","--ephemeral"):
+   self.assertIn(flag,args)
+  events=[{"type":"item.started","item":{"type":"mcp_tool_call"}},{"type":"item.completed","item":{"type":"agent_message","text":"ok"}},{"type":"turn.completed","usage":{}}]
+  class Fake:
+   returncode=0
+   def communicate(self,timeout):return "\n".join(map(json.dumps,events)),""
+  self.assertEqual(run_staged_job(j,self.root,"codex",subscription_verified=True,popen=lambda *a,**k:Fake())["reason"],"unexpected_tool_attempt")
 if __name__=="__main__":unittest.main()

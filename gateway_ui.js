@@ -1,0 +1,23 @@
+"use strict";
+(()=>{
+ const el=(t,c,v)=>{const x=document.createElement(t);if(c)x.className=c;if(v!==undefined)x.textContent=String(v);return x};
+ const $=s=>document.querySelector(s);let busy=false,onceKey=null;
+ async function api(body){const r=await fetch("/api/gateway",body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),credentials:"same-origin"}:{cache:"no-store"});const x=await r.json();if(!r.ok)throw Error(x.error||"Gateway недоступен");return x}
+ const button=(v,f)=>{const x=el("button","secondary",v);x.type="button";x.onclick=f;return x};
+ function error(msg){const e=$("#gateway-error");if(e)e.textContent=msg}
+ async function refresh(){if(location.hash!=="#gateway")return;try{render(await api())}catch(e){error(e.message)}}
+ function render(d){
+  const root=$("#gateway-main");if(!root)return;root.replaceChildren();
+  const head=el("div","gateway-head");head.append(el("div","eyebrow","J.A.R.V.I.S. / PERSONAL GATEWAY"),el("h2","","Локальный шлюз подписок"),el("p","jpw-muted","Только личные приложения на этом Mac. Официальные CLI, без платных модельных API и без выдачи OAuth токенов."));root.append(head);
+  const metrics=el("div","gateway-grid");for(const [k,v] of [["Сервис",d.online?"Онлайн · 127.0.0.1":"Остановлен"],["Адрес","http://127.0.0.1:8766/v1"],["Лимит всех задач / 24ч",d.daily_global],["На ключ / 24ч",d.daily_client],["Завершено",d.usage_24h?.done||0],["Остановлено",d.usage_24h?.blocked||0]]){const c=el("article","gateway-metric");c.append(el("span","jpw-muted",k),el("strong","",v));metrics.append(c)}root.append(metrics);
+  const routes=el("div","gateway-routes");for(const r of d.routes||[])routes.append(el("div","jpw-item",r.model+" · "+(r.isolation_verified?"Изоляция проверена":"Не подключён")));root.append(routes,el("p","jpw-muted","Совместимый текстовый /v1/chat/completions без streaming и инструментов. Резерв подписки 30%; без автоматического платного fallback."));
+  const f=el("form","gateway-form"),name=el("input","");name.placeholder="Например, локальный редактор";name.required=true;name.maxLength=80;const choices=el("div","gateway-checks"),checks=[];
+  for(const r of d.routes||[]){const l=el("label","gateway-check"),c=el("input");c.type="checkbox";c.value=r.model;c.disabled=!r.isolation_verified;c.checked=r.isolation_verified;checks.push(c);l.append(c,document.createTextNode(r.model));choices.append(l)}
+  const minute=el("input");minute.type="number";minute.min=1;minute.max=5;minute.value=2;const ttl=el("input");ttl.type="number";ttl.min=1;ttl.max=30;ttl.value=7;const b=el("button","primary","Создать локальный ключ");b.type="submit";f.append(el("h3","","Ключ приложения"),el("label","","Имя приложения"),name,choices,el("label","","Запросов в минуту"),minute,el("label","","Срок действия, дней"),ttl,b);
+  f.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;b.disabled=true;try{let x=await api({command:"issue",name:name.value,scopes:checks.filter(c=>c.checked).map(c=>c.value),per_minute:Number(minute.value),expires_days:Number(ttl.value)});onceKey=x.key;render(x.state)}catch(e){error(e.message)}finally{busy=false;b.disabled=false}};root.append(f);
+  if(onceKey){const box=el("div","gateway-issued");box.append(el("strong","","Новый ключ показывается один раз. Сохраните его в настройках своего приложения."));const field=el("input");field.type="password";field.readOnly=true;field.value=onceKey;box.append(field,button("Показать",()=>field.type=field.type==="password"?"text":"password"),button("Копировать и скрыть",async()=>{try{await navigator.clipboard.writeText(onceKey);onceKey=null;field.value="";box.remove()}catch{field.type="text";field.select();error("Скопируйте ключ вручную.")}}),button("Скрыть",()=>{onceKey=null;field.value="";box.remove()}));root.append(box)}
+  const list=el("div","gateway-list");list.append(el("h3","","Ключи приложений"));if(!d.keys?.length)list.append(el("p","jpw-muted","Нет выпущенных ключей."));
+  for(const k of d.keys||[]){const row=el("div","jpw-item");row.append(el("strong","",k.name),el("span","jpw-muted",k.scopes.join(", ")+" · "+k.cap+"/мин · "+(k.revoked?"Отозван":k.expires?new Date(k.expires*1000).toLocaleDateString():"Без срока")));if(!k.revoked)row.append(button("Отозвать",async()=>{if(!confirm("Отозвать ключ «"+k.name+"»?"))return;try{render((await api({command:"revoke",id:k.id})).state)}catch(e){error(e.message)}}));list.append(row)}root.append(list,el("p","pc-error",""));root.lastChild.id="gateway-error";
+ }
+ window.addEventListener("hashchange",()=>{if(location.hash!=="#gateway"){onceKey=null;$("#gateway-main")?.replaceChildren()}refresh()});document.addEventListener("DOMContentLoaded",refresh)
+})();

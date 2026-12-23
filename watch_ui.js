@@ -1,0 +1,22 @@
+"use strict";
+(()=>{
+ const $=s=>document.querySelector(s),el=(t,c,v)=>{const x=document.createElement(t);if(c)x.className=c;if(v!==undefined)x.textContent=String(v);return x};
+ let timer=null,busy=false;
+ async function api(body){const r=await fetch("/api/watch",body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),credentials:"same-origin"}:{cache:"no-store"});const x=await r.json();if(!r.ok)throw Error(x.error||"Watch недоступен");return x}
+ const labels={listening:"Слушает Telegram",paused:"Пауза",paused_for_collector:"Collector выполняет синхронизацию",offline:"Устройство недоступно",disconnected:"Переподключение",blocked:"Требует внимания",authorization_required:"Требуется вход",stopped:"Остановлен"};
+ const states={pending:"Ожидает уведомления",claimed:"Передача",sent:"Отправлено",uncertain:"Доставка не подтверждена",expired:"Устарело"};
+ function b(v,f){const x=el("button","secondary",v);x.type="button";x.onclick=f;return x}
+ async function change(command,data={}){if(busy)return;busy=true;try{render(await api({command,...data}))}catch(e){$("#watch-error").textContent=e.message}finally{busy=false}}
+ function render(s){
+   const root=$("#watch-main");if(!root)return;root.replaceChildren();const h=s.health||{},header=el("div","watch-head"),lead=el("div","");lead.append(el("div","eyebrow","J.A.R.V.I.S. / WATCH"),el("h2","","Только срочное"),el("p","jpw-muted","Локальная событийная проверка. Не отвечает в чатах, не читает личные чаты и отчёты PIM."));
+   header.append(lead,b(s.enabled?"Поставить на паузу":"Возобновить",()=>change("enabled",{enabled:!s.enabled})));root.append(header);
+   const grid=el("div","watch-grid");for(const [k,v] of [["Состояние",labels[h.state]||"Не запущен"],["Разрешённые чаты",h.allowed??"—"],["Исключено отчётов",h.excluded??"—"],["Доставка",s.delivery||"Не настроена"],["Ожидают",s.counts?.pending||0],["Отправлено",s.counts?.sent||0],["Неоднозначные",s.needs_context||0],["Последняя связь",h.age_seconds!=null?h.age_seconds+" с назад":"Не подтверждена"]]){const c=el("article","watch-metric");c.append(el("span","jpw-muted",k),el("strong","",v));grid.append(c)}root.append(grid);
+   root.append(el("p","watch-note","Строгий локальный фильтр отправки. Qwen3 анализирует неоднозначные обращения локально, не отправляет уведомления самостоятельно и не расходует подписки."));
+   const ai=el("div","watch-list");const ms=s.semantic?.state;ai.append(el("h3","","Qwen3 · локальный второй взгляд"),el("p","jpw-muted",({ready:"Готова · без API",paused:"Пауза",error:"Ошибка модели",offline:"Не в сети"})[ms]||"Пока не проверена"));if(!s.semantic_reviews?.length)ai.append(el("p","jpw-muted","Неоднозначных обращений пока нет."));for(const r of s.semantic_reviews||[]){const a=el("article","watch-alert");a.append(el("strong","",r.chat_name+" · "+(({URGENT:"Может быть срочно",ROUTINE:"Обычный вопрос",UNCLEAR:"Неясно"})[r.result]||"Неясно")),el("p","",r.excerpt),el("span","jpw-muted","Мнение локальной модели, не уведомление."));ai.append(a)}root.append(ai);
+   const list=el("div","watch-list");list.append(el("h3","","История срочных уведомлений"));
+   if(!s.history?.length)list.append(el("p","jpw-muted","Срочных сообщений пока нет."));
+   for(const a of s.history||[]){const item=el("article","watch-alert"),top=el("div","watch-alert-top");top.append(el("strong","",a.chat_name),el("span","watch-state",states[a.state]||a.state));item.append(top,el("p","",a.excerpt),el("span","jpw-muted",a.reason+" · "+new Date(a.message_at*1000).toLocaleString("ru",{timeZone:"Europe/Kyiv"})));const actions=el("div","watch-actions");if(a.source_url&&/^https:\/\/t\.me\/c\/\d+\/\d+$/.test(a.source_url)){const link=el("a","","Исходное сообщение ↗");link.href=a.source_url;link.target="_blank";link.rel="noopener noreferrer";actions.append(link)}actions.append(b("Полезно"+(a.feedback==="useful"?" ✓":""),()=>change("feedback",{id:a.id,value:"useful"})),b("Не полезно"+(a.feedback==="not_useful"?" ✓":""),()=>change("feedback",{id:a.id,value:"not_useful"})));item.append(actions);list.append(item)}root.append(list,el("p","pc-error",""));root.lastChild.id="watch-error"
+ }
+ async function refresh(){if(timer)clearTimeout(timer);if(location.hash!=="#watch")return;try{render(await api())}catch(e){$("#watch-main").replaceChildren(el("p","pc-error",e.message))}finally{if(location.hash==="#watch")timer=setTimeout(refresh,5000)}}
+ window.addEventListener("hashchange",refresh);document.addEventListener("DOMContentLoaded",refresh)
+})();

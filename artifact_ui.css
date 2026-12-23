@@ -1,0 +1,3 @@
+.artifact-file{border:1px solid var(--line);background:var(--side);padding:12px;border-radius:12px;margin:8px 0}.artifact-file-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.artifact-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}.artifact-actions a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:8px;text-decoration:none}.artifact-actions button{min-height:44px}.artifact-list{margin-top:18px}
+
+.artifact-auth{margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:9px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.artifact-auth p{flex-basis:100%}.artifact-auth input{max-width:100%;min-width:0}

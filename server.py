@@ -27,6 +27,18 @@ import setup_status
 import workspace_decisions
 import storyboard
 import project_chat
+import gateway_live
+import harness_recovery
+import offline_project
+import cloud_project_ops
+import route_policy
+import dot_artifact
+import intake_publish
+import project_change
+import watch_runtime
+import artifact_export
+import drive_oauth
+import project_intake_runner
 import project_bundle
 from workflows import default_project, validate_plan, ensure_reviewer
 from efficiency import (DEFAULT_EVAL_RULES, DEFAULT_PRICING, REVIEWER, TASK,
@@ -1243,10 +1255,66 @@ class Handler(BaseHTTPRequestHandler):
                 if len(parts)!=6:return self.json(404,{"error":"Не найдено"})
                 return self.reply(200,project_bundle.asset(parts[4],parts[5]),"image/png")
             except (OSError,ValueError):return self.json(404,{"error":"Превью недоступно"})
+        if path_only == "/api/artifacts/drive-status":
+            try:return self.json(200,drive_oauth.status(ROOT / ".jarvis-control"))
+            except (OSError,ValueError):return self.json(503,{"error":"Статус Drive недоступен"})
+        if path_only in ("/api/artifacts","/api/artifacts/file"):
+            try:
+                service=artifact_export.ArtifactService(ROOT / ".jarvis-control")
+                scope=qs.get("scope",[""])[0]
+                if path_only.endswith("/file"):
+                    raw,mime,name=service.download(scope,qs.get("id",[""])[0])
+                    self.send_response(200);self.send_header("Content-Type",mime);self.send_header("Content-Disposition",'attachment; filename="'+name+'"');self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
+                return self.json(200,{"artifacts":service.view(scope)})
+            except (KeyError,ValueError,TypeError):return self.json(400,{"error":"Файл проекта недоступен"})
+            except (OSError,sqlite3.Error):return self.json(503,{"error":"Хранилище файлов недоступно"})
+
+        if path_only == "/api/project-intake":
+            try:
+                service=project_intake_runner.IntakeService(ROOT / ".jarvis-control" / "intake.sqlite", ROOT / ".jarvis-control" / "intake-queue.sqlite")
+                run_id=qs.get("id",[""])[0]
+                if run_id:
+                    v=service.view(run_id);v["publication"]=intake_publish.status(ROOT / ".jarvis-control",run_id,v.get("approved_result"));return self.json(200,{"run":v})
+                return self.json(200,{"runs":service.list()})
+            except (ValueError,KeyError,TypeError):return self.json(400,{"error":"Черновик проекта не найден"})
+            except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальное создание проекта недоступно"})
+
+        if path_only == "/api/harness":
+            try:
+                state=harness_recovery.snapshot(ROOT / ".jarvis-control");state["routing"]=route_policy.Routes(ROOT / ".jarvis-control").metrics();return self.json(200,state)
+            except (OSError,ValueError,sqlite3.Error):return self.json(503,{"error":"Очереди недоступны"})
+        if path_only == "/api/gateway":
+            try:
+                import urllib.request
+                g=gateway_live.Gateway(ROOT / ".jarvis-control");v=g.info()
+                try:
+                    with urllib.request.urlopen("http://127.0.0.1:8766/health",timeout=1) as r:v["online"]=json.load(r).get("mode")=="local-subscription-agent-gateway"
+                except Exception:v["online"]=False
+                return self.json(200,v)
+            except (ValueError,OSError,sqlite3.Error):return self.json(503,{"error":"Gateway недоступен"})
+
+        if path_only == "/api/watch":
+            try:return self.json(200,watch_runtime.WatchStore(ROOT / ".jarvis-control" / "watch.sqlite").status(include_history=True))
+            except (OSError,ValueError,sqlite3.Error):return self.json(503,{"error":"Watch недоступен"})
+
+        if path_only == "/api/project-change":
+            try:return self.json(200,project_change.targets(ROOT / ".jarvis-control",qs.get("project_id",[""])[0]))
+            except (ValueError,OSError,sqlite3.Error):return self.json(400,{"error":"Источники проекта не подтверждены"})
+
+        if path_only == "/api/friday-offline":
+            try:return self.json(200,offline_project.Offline(ROOT / ".jarvis-control").view(qs.get("project_id",[""])[0]))
+            except (OSError,ValueError,sqlite3.Error):return self.json(503,{"error":"Локальная Пятница недоступна"})
+
         if path_only == "/api/project-chat":
             try:
                 service=project_chat.ProjectChat(ROOT / ".jarvis-control" / "pm-decisions.sqlite",ROOT / ".jarvis-control" / "project-chat-queue.sqlite")
-                return self.json(200,{"messages":service.view(qs.get("project_id",[""])[0])})
+                pid=qs.get("project_id",[""])[0]
+                cloud=cloud_project_ops.CloudOps(ROOT / ".jarvis-control" / "cloud-project-ops.sqlite")
+                messages=service.view(pid)+cloud.view(pid);other={}
+                if qs.get("mode",[""])[0]=="auto":
+                    other=offline_project.Offline(ROOT / ".jarvis-control").view(pid);messages+=other.get("messages",[])
+                messages=sorted(messages,key=lambda m:m["created"])[-30:]
+                return self.json(200,{"messages":messages,**{k:v for k,v in other.items() if k!="messages"}})
             except (OSError,ValueError,sqlite3.Error):return self.json(503,{"error":"Обсуждение недоступно"})
         if path_only in ("/api/storyboards","/api/storyboards/get"):
             try:
@@ -1265,7 +1333,7 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError, sqlite3.Error):
                 return self.json(503, {"error":"Центр решений недоступен"})
         if path_only == "/api/setup/status":
-            return self.json(HTTPStatus.OK, setup_status.snapshot())
+            return self.json(HTTPStatus.OK, setup_status.snapshot(root=ROOT / ".jarvis-control"))
         if path_only == "/api/dify/status":
             return self.json(HTTPStatus.OK, dify_local_status())
         if path_only == "/api/telegram/workspace":
@@ -1291,7 +1359,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(HTTPStatus.OK, portfolio)
             except (OSError, ValueError):
                 return self.json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Снимок Реестра недоступен"})
-        static = {"/project_bundle_ui.js": ("project_bundle_ui.js", "text/javascript"), "/project_bundle_ui.css": ("project_bundle_ui.css", "text/css"), "/project_chat_ui.js": ("project_chat_ui.js", "text/javascript"), "/project_chat_ui.css": ("project_chat_ui.css", "text/css"), "/storyboard_ui.js": ("storyboard_ui.js", "text/javascript"), "/storyboard_ui.css": ("storyboard_ui.css", "text/css"), "/decision_center.js": ("decision_center.js", "text/javascript"), "/decision_center.css": ("decision_center.css", "text/css"), "/project_workspace_ui.js": ("project_workspace_ui.js", "text/javascript"), "/project_workspace_ui.css": ("project_workspace_ui.css", "text/css"), "/setup_wizard.js": ("setup_wizard.js", "text/javascript"), "/setup_wizard.css": ("setup_wizard.css", "text/css"), "/setup_wizard_host.js": ("setup_wizard_host.js", "text/javascript"), "/projects.js": ("projects.js", "text/javascript"), "/theme.css": ("theme.css", "text/css"), "/shell.js": ("shell.js", "text/javascript"), "/chrome-panel.js": ("chrome-panel.js","text/javascript"),"/ff.js": ("ff.js","text/javascript"),"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+        static = {"/harness_ui.js": ("harness_ui.js", "text/javascript"), "/harness_ui.css": ("harness_ui.css", "text/css"), "/gateway_ui.js": ("gateway_ui.js", "text/javascript"), "/gateway_ui.css": ("gateway_ui.css", "text/css"), "/watch_ui.js": ("watch_ui.js", "text/javascript"), "/watch_ui.css": ("watch_ui.css", "text/css"), "/artifact_ui.js": ("artifact_ui.js", "text/javascript"), "/artifact_ui.css": ("artifact_ui.css", "text/css"), "/project_intake_ui.js": ("project_intake_ui.js", "text/javascript"), "/project_intake_ui.css": ("project_intake_ui.css", "text/css"), "/project_bundle_ui.js": ("project_bundle_ui.js", "text/javascript"), "/project_bundle_ui.css": ("project_bundle_ui.css", "text/css"), "/project_chat_ui.js": ("project_chat_ui.js", "text/javascript"), "/project_chat_ui.css": ("project_chat_ui.css", "text/css"), "/storyboard_ui.js": ("storyboard_ui.js", "text/javascript"), "/storyboard_ui.css": ("storyboard_ui.css", "text/css"), "/decision_center.js": ("decision_center.js", "text/javascript"), "/decision_center.css": ("decision_center.css", "text/css"), "/project_workspace_ui.js": ("project_workspace_ui.js", "text/javascript"), "/project_workspace_ui.css": ("project_workspace_ui.css", "text/css"), "/setup_wizard.js": ("setup_wizard.js", "text/javascript"), "/setup_wizard.css": ("setup_wizard.css", "text/css"), "/setup_wizard_host.js": ("setup_wizard_host.js", "text/javascript"), "/projects.js": ("projects.js", "text/javascript"), "/theme.css": ("theme.css", "text/css"), "/shell.js": ("shell.js", "text/javascript"), "/chrome-panel.js": ("chrome-panel.js","text/javascript"),"/ff.js": ("ff.js","text/javascript"),"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                   "/style.css": ("style.css", "text/css"), "/workflow.js": ("workflow.js", "text/javascript")}
         if path_only == "/api/state":
             self.json(HTTPStatus.OK, self.server.journal.snapshot())
@@ -1461,17 +1529,129 @@ class Handler(BaseHTTPRequestHandler):
         try:
             raw_body = self._read_body(65_536)
             data = json.loads(raw_body)
+            if path_only == "/api/setup/action":
+                if not origin or not isinstance(data,dict) or set(data)!={"command"}:return self.json(403,{"error":"Нужно локальное действие"})
+                try:return self.json(200,setup_status.action(ROOT / ".jarvis-control",data["command"]))
+                except (ValueError,OSError,sqlite3.Error,subprocess.TimeoutExpired) as e:return self.json(400,{"error":str(e) if isinstance(e,ValueError) else "Не удалось изменить сервисы"})
+            if path_only in ("/api/artifacts/drive-connect","/api/artifacts/drive-check"):
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                try:return self.json(200,drive_oauth.start(ROOT / ".jarvis-control",data.get("client")) if path_only.endswith("connect") else drive_oauth.check(ROOT / ".jarvis-control"))
+                except (ValueError,OSError) as e:return self.json(400,{"error":str(e)})
+            if path_only == "/api/artifacts/dot-publish":
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                try:return self.json(202,{"artifact":dot_artifact.queue(ROOT / ".jarvis-control",data.get("scope"),data.get("id"))})
+                except (ValueError,TypeError,KeyError) as e:return self.json(400,{"error":str(e)})
+                except (OSError,sqlite3.Error):return self.json(503,{"error":"Очередь сохранения недоступна"})
+            if path_only in ("/api/artifacts/storyboard","/api/artifacts/intake","/api/artifacts/publish","/api/artifacts/check","/api/artifacts/resume"):
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                try:
+                    service=artifact_export.ArtifactService(ROOT / ".jarvis-control")
+                    if path_only.endswith("/storyboard"):
+                        result=service.storyboard(data.get("project_id"),data.get("id"),data.get("revision"),data.get("selected"));service.kick()
+                    elif path_only.endswith("/intake"):
+                        result=service.intake(data.get("id"),data.get("result_digest"),data.get("kind"));service.kick()
+                    elif path_only.endswith("/resume"):
+                        result=service.view(data.get("scope"),data.get("id"));service.kick()
+                    else:result=service.publish(data.get("scope"),data.get("id"),path_only.endswith("/check"))
+                    return self.json(200,{"artifact":result})
+                except (ValueError,TypeError,KeyError) as e:return self.json(400,{"error":str(e)})
+                except (OSError,sqlite3.Error):return self.json(503,{"error":"Хранилище файлов недоступно"})
+
+            if path_only == "/api/project-intake/register":
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                try:
+                    root=ROOT / ".jarvis-control";run_id=data.get("id");op=intake_publish.queue(root,run_id,data.get("revision"),data.get("result_digest"))
+                    v=project_intake_runner.IntakeService(root / "intake.sqlite",root / "intake-queue.sqlite").view(run_id);v["publication"]=op
+                    return self.json(202,{"run":v})
+                except (ValueError,TypeError,KeyError) as e:return self.json(400,{"error":str(e)})
+                except (OSError,sqlite3.Error):return self.json(503,{"error":"Очередь регистрации недоступна"})
+            if path_only in ("/api/project-intake/create","/api/project-intake/patch","/api/project-intake/start","/api/project-intake/accept","/api/project-intake/reopen"):
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                try:
+                    service=project_intake_runner.IntakeService(ROOT / ".jarvis-control" / "intake.sqlite", ROOT / ".jarvis-control" / "intake-queue.sqlite")
+                    ident=data.get("id")
+                    if path_only.endswith("/create"):result=service.create(ident,data.get("brief"))
+                    elif path_only.endswith("/patch"):result=service.patch(ident,data.get("revision"),data.get("fields"),data.get("artifacts"))
+                    elif path_only.endswith("/start"):
+                        result=service.start(ident,data.get("revision"),data.get("author","codex"));service.kick()
+                    elif path_only.endswith("/reopen"):result=service.reopen(ident,data.get("revision"))
+                    else:result=service.accept(ident,data.get("revision"),data.get("result_digest"))
+                    return self.json(200,{"run":result})
+                except (ValueError,KeyError,TypeError) as e:return self.json(400,{"error":str(e)})
+                except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальное создание проекта недоступно"})
+
+            if path_only == "/api/gateway":
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                try:
+                    g=gateway_live.Gateway(ROOT / ".jarvis-control");state=g.info();key=None
+                    if data.get("command")=="issue":
+                        allowed={r["model"] for r in state["routes"] if r["isolation_verified"]}
+                        scopes=data.get("scopes");cap=data.get("per_minute");days=data.get("expires_days")
+                        if not isinstance(scopes,list) or not scopes or any(not isinstance(x,str) or x not in allowed for x in scopes) or type(cap) is not int or not 1<=cap<=5 or type(days) is not int or not 1<=days<=30:raise ValueError("Выберите проверенный маршрут, лимит и срок")
+                        key=g.keys.issue(data.get("name"),scopes,per_minute=cap,expires_seconds=days*86400)["key"]
+                    elif data.get("command")=="revoke":g.keys.revoke(data.get("id"))
+                    else:raise ValueError("Неизвестная команда")
+                    state=g.info()
+                    try:
+                        import urllib.request
+                        with urllib.request.urlopen("http://127.0.0.1:8766/health",timeout=1) as r:state["online"]=json.load(r).get("mode")=="local-subscription-agent-gateway"
+                    except Exception:state["online"]=False
+                    return self.json(200,{"state":state,**({"key":key} if key else {})})
+                except (ValueError,TypeError,OSError,sqlite3.Error) as e:return self.json(400,{"error":str(e)})
+
+            if path_only == "/api/watch":
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                try:
+                    store=watch_runtime.WatchStore(ROOT / ".jarvis-control" / "watch.sqlite")
+                    if data.get("command")=="enabled" and type(data.get("enabled")) is bool:store.set_meta("enabled","1" if data["enabled"] else "0")
+                    elif data.get("command")=="feedback":store.feedback(data.get("id"),data.get("value"))
+                    else:raise ValueError("Неизвестная команда Watch")
+                    return self.json(200,store.status(include_history=True))
+                except (OSError,ValueError,sqlite3.Error):return self.json(400,{"error":"Настройку Watch изменить не удалось"})
+
+            if path_only == "/api/project-change":
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                try:return self.json(202,project_change.queue(ROOT / ".jarvis-control",data.get("project_id"),data.get("message_id"),data.get("kind"),data.get("target"),data.get("section","")))
+                except (ValueError,KeyError,TypeError,OSError,sqlite3.Error) as e:return self.json(400,{"error":str(e) if isinstance(e,ValueError) else "Не удалось подготовить изменение"})
+
+            if path_only == "/api/friday-offline":
+                if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
+                try:
+                    service=offline_project.Offline(ROOT / ".jarvis-control");pid=data.get("project_id");action=data.get("action")
+                    if action=="send":
+                        result=service.submit(pid,data.get("request_id"),data.get("message"));service.kick()
+                        route_policy.Routes(ROOT / ".jarvis-control").record(data.get("request_id"),pid,"qwen","явный выбор Friday Offline")
+                        return self.json(202,result)
+                    if action=="save":return self.json(200,service.save(pid,data.get("message_id"),data.get("kind"),data.get("title"),data.get("body")))
+                    if action in ("edit","review"):return self.json(200,service.revise(pid,data.get("id"),data.get("revision"),data.get("title"),data.get("body"),action))
+                    raise ValueError("Неизвестное действие")
+                except (ValueError,TypeError,KeyError) as e:return self.json(400,{"error":str(e)})
+                except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальные черновики недоступны"})
+
             if path_only == "/api/project-chat":
                 if not origin or not isinstance(data,dict):return self.json(403,{"error":"Нужно локальное действие"})
                 try:
                     ident=data.get("project_id");portfolio=json.loads((ROOT / ".jarvis-control" / "project-portfolio.json").read_text(encoding="utf-8"));p=next((p for p in portfolio.get("projects",[]) if p.get("id")==ident),None)
                     if not p:return self.json(400,{"error":"Проект не найден"})
+                    if cloud_project_ops.parse(data.get("message")):
+                        cloud=cloud_project_ops.CloudOps(ROOT / ".jarvis-control" / "cloud-project-ops.sqlite")
+                        result=cloud.submit(ident,p.get("name"),data.get("request_id"),data.get("message"))
+                        route_policy.Routes(ROOT / ".jarvis-control").record(data.get("request_id"),ident,"cloud","точная облачная команда")
+                        return self.json(202,result)
                     d=portfolio_discussions.read().get("projects",{}).get(ident,{})
-                    ctx={**{k:p.get(k) for k in ("name","owner","status","deadline")},"next_step":d.get("task") or p.get("action"),"related":d.get("related") or p.get("related")}
+                    ctx={**{k:p.get(k) for k in ("name","owner","status","deadline","priority")},"registry_read_at":portfolio.get("readAt"),"next_step":d.get("task") or p.get("action"),"related":d.get("related") or p.get("related")}
                     try:ctx["brief"]=project_bundle.load(ident).get("brief","")[:2500]
                     except (OSError,ValueError):pass
-                    service=project_chat.ProjectChat(ROOT / ".jarvis-control" / "pm-decisions.sqlite",ROOT / ".jarvis-control" / "project-chat-queue.sqlite");result=service.submit(ident,data.get("request_id"),data.get("message"),ctx);service.kick()
-                    return self.json(202,result)
+                    message=data.get("message");rid=data.get("request_id");mode=data.get("mode","online")
+                    if mode not in ("auto","online") or not isinstance(message,str):raise ValueError("Неверный режим")
+                    route,reason,answer=route_policy.choose(message,ctx) if mode=="auto" else ("codex","Явный выбор JARVIS Online",None)
+                    service=project_chat.ProjectChat(ROOT / ".jarvis-control" / "pm-decisions.sqlite",ROOT / ".jarvis-control" / "project-chat-queue.sqlite")
+                    if route=="direct":result=service.record_direct(ident,rid,message,ctx,answer)
+                    elif route=="qwen":
+                        local=offline_project.Offline(ROOT / ".jarvis-control");result=local.submit(ident,rid,message);local.kick()
+                    else:result=service.submit(ident,rid,message,ctx);service.kick()
+                    route_policy.Routes(ROOT / ".jarvis-control").record(rid,ident,route,reason)
+                    return self.json(202,result|{"route":route})
                 except (ValueError,TypeError,KeyError) as e:return self.json(400,{"error":str(e)})
                 except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальное обсуждение недоступно"})
             if path_only in ("/api/storyboards/create","/api/storyboards/edit","/api/storyboards/append","/api/storyboards/approve","/api/storyboards/plan"):
@@ -1622,4 +1802,7 @@ if __name__ == "__main__":
         server.bridge = remote_bridge.RemoteBridge(args.state, server.journal, ff_control, devices)
         devices.start(server.journal,ff_control)
         ff_control.threading.Thread(target=ff_control.watch,args=(server.journal,),daemon=True).start()
+        if args.state.resolve()==(ROOT / ".jarvis-control" / "state.sqlite").resolve():
+            harness_recovery.startup(ROOT / ".jarvis-control")
+            offline_project.resume(ROOT / ".jarvis-control")
         server.serve_forever()

@@ -261,5 +261,3 @@ body[data-page="overview"] :is(button,summary,input,select,a):focus-visible{outl
 .portfolio-hero .hero-kicker{grid-column:1;margin:0}.portfolio-hero h1{grid-column:1;font-size:29px}.portfolio-hero p{grid-column:1;font-size:13px;margin:0}.portfolio-hero .hero-actions{grid-column:2;grid-row:1/4;margin:0}.portfolio-hero .reactor{width:55px}
 .portfolio-heading{margin:15px 0 8px}.project-card{min-height:266px}.project-card .project-open{margin-top:auto}
 }
-
-#registry-link[hidden]{display:none!important}
