@@ -82,7 +82,7 @@
       if(edgeIds.has(k))continue;edgeIds.add(k);
       const state=describeState(e.state);edges.push({from,to,kind,label,state:state.kind,status:state.label});
     }
-    return { nodes, counts, checkedAt: ms, catalogs, edges, edgesKnown:Array.isArray(raw.edges),
+    return { nodes, counts, work:raw.work&&typeof raw.work==="object"?{local:Number.isInteger(raw.work.local_running)&&raw.work.local_running>=0?raw.work.local_running:null,dot:raw.work.dot_known&&Number.isInteger(raw.work.dot_running)&&raw.work.dot_running>=0?raw.work.dot_running:null}:null, checkedAt: ms, catalogs, edges, edgesKnown:Array.isArray(raw.edges),
       catalogsKnown:Array.isArray(raw.catalogs),
       truncated:raw.nodes.length>MAX_NODES||catalogTruncated||(Array.isArray(raw.edges)&&raw.edges.length>MAX_EDGES) };
   }
@@ -244,12 +244,12 @@
     }
     function showCounters(data) {
       if(!data) {
-        counters.replaceChildren(stat("Подтверждено","—","unknown"),stat("В работе","—","unknown"),stat("Внимание","—","unknown"));
+        counters.replaceChildren(stat("Подтверждено","—","unknown"),stat("Локально","—","unknown"),stat("Dot","—","unknown"),stat("Внимание","—","unknown"));
         return;
       }
       const c=data.counts, attention=c.blocked+c.caution+c.offline+c.unknown;
       counters.replaceChildren(stat("Готово",c.ready+"/"+data.nodes.length,"ready"),
-        stat("В работе",c.running,"running"),stat("Внимание",attention,attention?"caution":"ready"));
+        stat("Локально в работе",data.work?.local??c.running,"running"),stat("Dot в работе",data.work?.dot??"—",data.work?.dot>0?"running":"unknown"),stat("Внимание",attention,attention?"caution":"ready"));
     }
     function updateReadout(text) {
       if (text!==lastReadout){lastReadout=text;details.textContent=text;}

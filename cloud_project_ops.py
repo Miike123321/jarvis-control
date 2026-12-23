@@ -6,6 +6,9 @@ ID=re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 def parse(message):
  if not isinstance(message,str):return None
  text=message.strip()
+ if len(text)>4000:return None
+ if not re.search(r"\b(?:если|можно ли|не надо|не меняй|не обновляй|не читай|как бы|почему)\b",text,re.I) and re.search(r"\b(?:прочитай|сверь|проверь|подними)\b.{0,1000}\b(?:репозитор\w*|чат\w*|переписк\w*)\b.{0,1000}\b(?:чек[ -]?лист|задач\w*)",text,re.I|re.S):
+  return [{"kind":"review_checklist_sources"}]
  if len(text)>1000 or not re.match(r"^(?:(?:джарвис|пожалуйста)[,:]?\s+)*(?:подними|повысь|поставь|установи|измени|снизь|обнови|заполни|собери|найди|переведи|перемести)\b",text,re.I):return None
  if re.search(r"\b(если|когда|можно ли|потом|позже|не надо|не меняй|не обновляй|как бы|почему)\b",text,re.I) or text.startswith(("«",'"')):return None
  ops=[]
@@ -18,7 +21,7 @@ def parse(message):
   v=int(m[1])
   if not 0<=v<=99:raise ValueError("Приоритет должен быть целым числом от 0 до 99.")
   ops.append({"kind":"priority","value":v})
- if re.search(r"\b(?:заполни|обнови|собери)\s+(?:[\w-]+\s+){0,3}карточк\w*\b|\bнайди\b.{0,100}\b(?:драйв\w*|drive|миро|miro)\b",text,re.I):
+ if re.search(r"\b(?:заполни|обнови|собери)\s+(?:[\w-]+\s+){0,3}карточк\w*\b|\bнайди\b.{0,100}\b(?:драйв\w*|drive|миро|miro)\b|\bобнови\b.{0,60}\b(?:дизайн\w*|макет\w*)\b.{0,60}\b(?:миро|miro)\b",text,re.I):
   ops.append({"kind":"refresh_sources"})
  return ops or None
 def iid(v):
@@ -46,6 +49,9 @@ class CloudOps:
   iid(project_id);iid(request_id);ops=parse(message)
   if not ops:raise ValueError("Нет поддерживаемой облачной команды")
   for o in ops:
+   if o["kind"]=="review_checklist_sources":
+    from project_checklist import feature_flags
+    if not feature_flags(self.path.parent,project_id).get("source_review"):raise ValueError("Сверка репозитория и переписки ещё не настроена для этого проекта.")
    if o["kind"]=="move_trello_stage" and (not project_id.isdigit() or int(project_id)!=int(o["stage"].split(".")[0])):raise ValueError("Указанный этап не относится к открытому проекту")
   data=json.dumps(ops,ensure_ascii=False,separators=(",",":"));name=str(name)[:180];now=time.time()
   with closing(self.db()) as c:
@@ -62,7 +68,7 @@ class CloudOps:
    self.expire(c);rows=c.execute("SELECT id,project_id,body,ops,status,result,created,updated FROM cloud_ops WHERE project_id=? ORDER BY created DESC LIMIT 30",(project_id,)).fetchall()
   out=[]
   for r in rows:
-   ops=json.loads(r["ops"]);actions=", ".join(("приоритет "+str(o["value"]) if o["kind"]=="priority" else "сохранить утверждённый файл" if o["kind"]=="save_artifact_drive" else "зарегистрировать утверждённый проект" if o["kind"]=="register_intake" else "добавить текст в паспорт" if o["kind"]=="append_passport" else "создать копию схемы Miro" if o["kind"]=="create_miro_diagram" else "перенести этап "+o["stage"] if o["kind"]=="move_trello_stage" else "обновить источники Drive/Miro/Trello") for o in ops)
+   ops=json.loads(r["ops"]);actions=", ".join(("приоритет "+str(o["value"]) if o["kind"]=="priority" else "сохранить утверждённый файл" if o["kind"]=="save_artifact_drive" else "зарегистрировать утверждённый проект" if o["kind"]=="register_intake" else "добавить текст в паспорт" if o["kind"]=="append_passport" else "создать копию схемы Miro" if o["kind"]=="create_miro_diagram" else "перенести этап "+o["stage"] if o["kind"]=="move_trello_stage" else "сверить источники чек-листа" if o["kind"]=="review_checklist_sources" else "обновить источники Drive/Miro/Trello") for o in ops)
    status=r["status"];answer=r["result"] or ("Обработка через Dot выполняется." if status=="running" else "Принято в очередь Dot: "+actions+". Проверка до 30 минут. Пока во внешних системах ничего не изменено.")
    out.append({"id":r["id"],"project_id":r["project_id"],"body":r["body"],"answer":answer,"status":"done" if status not in ("blocked","uncertain") else "blocked","cloud_status":status,"cloud_pending":status in ("queued","running"),"created":r["created"],"updated":r["updated"]})
   return out

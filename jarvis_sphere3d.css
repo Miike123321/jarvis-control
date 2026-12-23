@@ -1,0 +1,20 @@
+/* The original SVG is kept as a no-canvas fallback; the accessible trigger is unchanged. */
+.jarvis-orbit .jo-trigger .jo-sphere3d {
+ display:block;
+ width:min(100%,410px);
+ aspect-ratio:4 / 3;
+ max-height:285px;
+ height:auto;
+ object-fit:contain;
+ flex:0 1 auto;
+ margin:0;
+ pointer-events:none;
+ transform:scale(.99);
+ transform-origin:center;
+ transition:transform .35s ease, opacity .35s ease;
+}
+.jarvis-orbit .jo-trigger.jo-3d-ready .jo-sphere-svg{display:none}
+.jarvis-orbit .jo-trigger:hover .jo-sphere3d{transform:scale(1.025)}
+.jarvis-orbit.jo-stale .jo-sphere3d{opacity:.58}
+@media(max-width:760px){.jarvis-orbit .jo-trigger .jo-sphere3d{max-height:242px}}
+@media(prefers-reduced-motion:reduce){.jarvis-orbit .jo-trigger .jo-sphere3d{transition:none!important;transform:none!important}}

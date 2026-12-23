@@ -171,7 +171,7 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.jo-counters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); width: 100%; max-width: 450px; gap: 9px; }
+.jo-counters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); width: 100%; max-width: 450px; gap: 9px; }
 .jo-stat {
   min-width: 0;
   background: rgba(10,20,28,.72);
@@ -327,3 +327,5 @@
 /* The central sphere retracts while its ordered live modules unfold. */
 .jo-expanded .jo-sphere-svg {transform:scale(.81);opacity:.76}
 @media(prefers-reduced-motion:reduce){.jo-expanded .jo-sphere-svg{transform:none}}
+
+@media(max-width:600px){.jo-counters{grid-template-columns:repeat(2,minmax(0,1fr))}}

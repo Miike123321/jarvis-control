@@ -25,6 +25,7 @@ import portfolio_preferences
 import portfolio_discussions
 import setup_status
 import system_topology
+import project_checklist,project_actions
 import workspace_decisions
 import storyboard
 import project_chat
@@ -1246,8 +1247,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(HTTPStatus.NOT_FOUND, {"error": "Эндпоинт Remote Bridge не найден"})
         if not self.valid_host():
             return self.json(HTTPStatus.FORBIDDEN, {"error": "Разрешён только локальный адрес"})
+        if path_only == "/api/project-checklist":
+            try:return self.json(200,project_checklist.Store(ROOT / ".jarvis-control").view(qs.get("project_id",[""])[0]))
+            except ValueError as e:return self.json(400,{"error":str(e)})
+            except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальный чек-лист недоступен"})
         if path_only == "/api/project-workspace/context":
-            try:return self.json(200,project_bundle.load(qs.get("project_id",[""])[0]))
+            try:
+                pid=qs.get("project_id",[""])[0];bundle=project_bundle.load(pid);bundle["features"]=project_checklist.feature_flags(ROOT / ".jarvis-control",pid);return self.json(200,bundle)
             except FileNotFoundError:return self.json(404,{"error":"Срез проекта пока не заполнен"})
             except (OSError,ValueError):return self.json(503,{"error":"Срез проекта недоступен"})
         if path_only.startswith("/api/project-workspace/assets/"):
@@ -1369,7 +1375,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(HTTPStatus.OK, portfolio)
             except (OSError, ValueError):
                 return self.json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Снимок Реестра недоступен"})
-        static = {"/jarvis_orbit.js": ("jarvis_orbit.js","text/javascript"), "/jarvis_orbit.css": ("jarvis_orbit.css","text/css"), "/jarvis_hud.css": ("jarvis_hud.css","text/css"), "/role_workflow_ui.js": ("role_workflow_ui.js","text/javascript"), "/system_topology_ui.js": ("system_topology_ui.js","text/javascript"), "/system_topology.css": ("system_topology.css","text/css"), "/setup": ("setup.html", "text/html"), "/setup/": ("setup.html", "text/html"), "/harness_ui.js": ("harness_ui.js", "text/javascript"), "/harness_ui.css": ("harness_ui.css", "text/css"), "/gateway_ui.js": ("gateway_ui.js", "text/javascript"), "/gateway_ui.css": ("gateway_ui.css", "text/css"), "/watch_ui.js": ("watch_ui.js", "text/javascript"), "/watch_ui.css": ("watch_ui.css", "text/css"), "/artifact_ui.js": ("artifact_ui.js", "text/javascript"), "/artifact_ui.css": ("artifact_ui.css", "text/css"), "/project_intake_ui.js": ("project_intake_ui.js", "text/javascript"), "/project_intake_ui.css": ("project_intake_ui.css", "text/css"), "/project_bundle_ui.js": ("project_bundle_ui.js", "text/javascript"), "/project_bundle_ui.css": ("project_bundle_ui.css", "text/css"), "/project_chat_ui.js": ("project_chat_ui.js", "text/javascript"), "/project_chat_ui.css": ("project_chat_ui.css", "text/css"), "/storyboard_ui.js": ("storyboard_ui.js", "text/javascript"), "/storyboard_ui.css": ("storyboard_ui.css", "text/css"), "/decision_center.js": ("decision_center.js", "text/javascript"), "/decision_center.css": ("decision_center.css", "text/css"), "/project_workspace_ui.js": ("project_workspace_ui.js", "text/javascript"), "/project_workspace_ui.css": ("project_workspace_ui.css", "text/css"), "/setup_wizard.js": ("setup_wizard.js", "text/javascript"), "/setup_wizard.css": ("setup_wizard.css", "text/css"), "/setup_wizard_host.js": ("setup_wizard_host.js", "text/javascript"), "/projects.js": ("projects.js", "text/javascript"), "/theme.css": ("theme.css", "text/css"), "/shell.js": ("shell.js", "text/javascript"), "/chrome-panel.js": ("chrome-panel.js","text/javascript"),"/ff.js": ("ff.js","text/javascript"),"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+        static = {"/jarvis_sphere3d.js": ("jarvis_sphere3d.js","text/javascript"), "/jarvis_sphere3d.css": ("jarvis_sphere3d.css","text/css"), "/project_checklist_ui.js": ("project_checklist_ui.js","text/javascript"), "/project_checklist_ui.css": ("project_checklist_ui.css","text/css"), "/jarvis_orbit.js": ("jarvis_orbit.js","text/javascript"), "/jarvis_orbit.css": ("jarvis_orbit.css","text/css"), "/jarvis_hud.css": ("jarvis_hud.css","text/css"), "/role_workflow_ui.js": ("role_workflow_ui.js","text/javascript"), "/system_topology_ui.js": ("system_topology_ui.js","text/javascript"), "/system_topology.css": ("system_topology.css","text/css"), "/setup": ("setup.html", "text/html"), "/setup/": ("setup.html", "text/html"), "/harness_ui.js": ("harness_ui.js", "text/javascript"), "/harness_ui.css": ("harness_ui.css", "text/css"), "/gateway_ui.js": ("gateway_ui.js", "text/javascript"), "/gateway_ui.css": ("gateway_ui.css", "text/css"), "/watch_ui.js": ("watch_ui.js", "text/javascript"), "/watch_ui.css": ("watch_ui.css", "text/css"), "/artifact_ui.js": ("artifact_ui.js", "text/javascript"), "/artifact_ui.css": ("artifact_ui.css", "text/css"), "/project_intake_ui.js": ("project_intake_ui.js", "text/javascript"), "/project_intake_ui.css": ("project_intake_ui.css", "text/css"), "/project_bundle_ui.js": ("project_bundle_ui.js", "text/javascript"), "/project_bundle_ui.css": ("project_bundle_ui.css", "text/css"), "/project_chat_ui.js": ("project_chat_ui.js", "text/javascript"), "/project_chat_ui.css": ("project_chat_ui.css", "text/css"), "/storyboard_ui.js": ("storyboard_ui.js", "text/javascript"), "/storyboard_ui.css": ("storyboard_ui.css", "text/css"), "/decision_center.js": ("decision_center.js", "text/javascript"), "/decision_center.css": ("decision_center.css", "text/css"), "/project_workspace_ui.js": ("project_workspace_ui.js", "text/javascript"), "/project_workspace_ui.css": ("project_workspace_ui.css", "text/css"), "/setup_wizard.js": ("setup_wizard.js", "text/javascript"), "/setup_wizard.css": ("setup_wizard.css", "text/css"), "/setup_wizard_host.js": ("setup_wizard_host.js", "text/javascript"), "/projects.js": ("projects.js", "text/javascript"), "/theme.css": ("theme.css", "text/css"), "/shell.js": ("shell.js", "text/javascript"), "/chrome-panel.js": ("chrome-panel.js","text/javascript"),"/ff.js": ("ff.js","text/javascript"),"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                   "/style.css": ("style.css", "text/css"), "/workflow.js": ("workflow.js", "text/javascript")}
         if path_only == "/api/state":
             self.json(HTTPStatus.OK, self.server.journal.snapshot())
@@ -1539,6 +1545,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             raw_body = self._read_body(65_536)
             data = json.loads(raw_body)
+            if path_only == "/api/project-checklist":
+                if not origin:return self.json(403,{"error":"Нужно локальное действие"})
+                try:return self.json(200,project_checklist.Store(ROOT / ".jarvis-control").apply(data))
+                except project_checklist.Conflict as e:return self.json(409,{"error":str(e)})
+                except ValueError as e:return self.json(400,{"error":str(e)})
+                except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальный чек-лист недоступен"})
             if path_only == "/api/project-local-source":
                 if not origin or not isinstance(data,dict) or set(data)!={"project_id"}:return self.json(403,{"error":"Нужно локальное действие"})
                 try:
@@ -1669,6 +1681,23 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     ident=data.get("project_id");portfolio=json.loads((ROOT / ".jarvis-control" / "project-portfolio.json").read_text(encoding="utf-8"));p=next((p for p in portfolio.get("projects",[]) if p.get("id")==ident),None)
                     if not p:return self.json(400,{"error":"Проект не найден"})
+                    message=data.get("message");rid=data.get("request_id")
+                    if data.get("friday_draft") is None and isinstance(message,str):
+                        direct=project_chat.ProjectChat(ROOT / ".jarvis-control" / "pm-decisions.sqlite",ROOT / ".jarvis-control" / "project-chat-queue.sqlite")
+                        past=direct.view(ident)
+                        action=project_actions.parse(message,[x["body"] for x in past])
+                        if action:
+                            if not isinstance(rid,str) or not project_chat.ID.fullmatch(rid):raise ValueError("Неверный ID запроса")
+                            prior=next((x for x in past if x["id"]==rid),None)
+                            if prior:
+                                if prior["body"]!=message.strip():raise ValueError("Request ID conflict")
+                                return self.json(200,{"id":rid,"route":"direct","open_tab":action["tab"]})
+                            try:bundle=project_bundle.load(ident)
+                            except (OSError,ValueError):bundle={}
+                            result=project_actions.execute(ROOT / ".jarvis-control",ident,action,bundle)
+                            direct.record_direct(ident,rid,message,{"name":p.get("name"),"local_action":action["kind"]},result["answer"])
+                            route_policy.Routes(ROOT / ".jarvis-control").record(rid,ident,"direct","локальное действие в карточке")
+                            return self.json(200,{"id":rid,"route":"direct","open_tab":result["open_tab"]})
                     if cloud_project_ops.parse(data.get("message")):
                         cloud=cloud_project_ops.CloudOps(ROOT / ".jarvis-control" / "cloud-project-ops.sqlite")
                         result=cloud.submit(ident,p.get("name"),data.get("request_id"),data.get("message"))

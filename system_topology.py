@@ -84,7 +84,12 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
  except (ImportError,OSError,ValueError,sqlite3.Error):add("roles","Ролевой конвейер","partial","Маршрут или профили не подтверждены","#workflow")
  add("quality","Независимый контроль","partial","Gate активен в конвейере; результат принимается только после независимой проверки. Число вызовов не равно числу проверенных документов.","#runs")
  ops=counts(root,"cloud-project-ops.sqlite","cloud_ops","status")
- add("dot","Dot · облачные источники","partial" if (root/"cloud-project-ops.sqlite").exists() else "offline","Очередь: "+str(ops.get("queued",0))+" ждёт, "+str(ops.get("done",0))+" завершено; наличие очереди не доказательство доступности внешнего сервиса","#runs")
+ from dot_work_status import read as dot_status
+ dw=dot_status(root);dot_active=max(int(ops.get("running",0)),dw["active"])
+ dot_known=dw["known"] or bool(ops.get("running",0))
+ dot_label="Dot: "+str(dot_active)+" в работе" if dot_known else "Dot: нет свежего статуса прямой работы"
+ if dw["tasks"]:dot_label+=" · "+", ".join(dw["tasks"])[:150]
+ add("dot","Dot · облачные источники","running" if dot_active else "partial",""+dot_label+"; очередь: "+str(ops.get("queued",0))+" ждёт, "+str(ops.get("done",0))+" завершено","#runs")
  ds=f.get("drive","unknown")
  add("drive","Google Drive · сохранение","online" if ds=="connected" else "partial" if ds=="configured_unverified" else "offline","Только файлы приложения (drive.file); чтение источников отдельно","#overview")
  add("freefall","Freefall",service(ff.get("online")),"Установлен" if ff.get("installed") else "Не установлен","#deck")
@@ -92,8 +97,8 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
  add("dify","Dify · optional","online" if d.get("reachable") else "optional","Отдельный диагностический сервис, не требуется конвейеру","#dify")
  try:
   from harness_recovery import snapshot as harness_snapshot
-  e=harness_snapshot(root).get("efficiency",{})
- except (ImportError,OSError,ValueError,sqlite3.Error):e={}
+  h=harness_snapshot(root);e=h.get("efficiency",{})
+ except (ImportError,OSError,ValueError,sqlite3.Error):h={};e={}
  add("efficiency","Эффективность","online" if e.get("mode") else "partial",("Автоанализ: "+str(e.get("shown_terminal_tasks",0))+" задач; "+str(len(e.get("recommendations",[])))+" рекомендаций, без вызовов моделей") if e.get("mode") else "Измеренные вызовы; экономия не прогнозируется как факт","#runs")
  try:
   from source_read_oauth import status as read_status
@@ -120,4 +125,5 @@ def snapshot(root,*,ff=None,chrome=lambda:{},dify=lambda:{},facts_fn=facts,qwen_
   edge("control",name,"integration","Изолированное подключение",byid.get(name,{}).get("state","partial"))
  edge("roles","efficiency","measurement","Оценка завершённой задачи")
  from plugin_inventory import snapshot as plugin_snapshot
- return {"checked_at":time.time(),"nodes":nodes,"edges":edges,"catalogs":plugin_snapshot(root),"limits":LIMITS,"qwen":{k:q.get(k) for k in ("ready","worker_ready","status","network_denied","queued","busy","done","blocked","sources")},"models":m,"intake":intake,"cloud_queue":ops,"source_checks":SOURCE_CHECKS}
+ local=max(int(h.get("counts",{}).get("running",0)),sum(int(x.get("running",0)) for x in m.values())+int(bool(q.get("busy"))))
+ return {"work":{"local_running":local,"local_queued":int(h.get("counts",{}).get("queued",0)),"dot_running":dot_active,"dot_known":dot_known,"dot_tasks":dw["tasks"]},"checked_at":time.time(),"nodes":nodes,"edges":edges,"catalogs":plugin_snapshot(root),"limits":LIMITS,"qwen":{k:q.get(k) for k in ("ready","worker_ready","status","network_denied","queued","busy","done","blocked","sources")},"models":m,"intake":intake,"cloud_queue":ops,"source_checks":SOURCE_CHECKS}
