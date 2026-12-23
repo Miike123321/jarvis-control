@@ -1,5 +1,7 @@
-const assert=require('node:assert/strict'),{normalizeRecovery}=require('./system_topology_ui.js');
+const assert=require('node:assert/strict'),{normalizeRecovery,recoveryHelp}=require('./system_topology_ui.js');
 const now=Date.now(),fixture={state:'online',checked_at:now,enabled:true,summary:{active:1,blocked:1,recovered:1},incidents:[{service:'gateway',label:'Gateway',state:'repairing',reason:'Повторный запуск',failures:2,attempts:1,updated_at:now},{service:'codex',label:'Codex',state:'blocked',reason:'Войдите в аккаунт',requires_user:true},{service:'watch',label:'Watch',state:'recovered',reason:'Проверка подтверждена'}],actions:[{service:'watch',action:'Перезапуск',result:'Проверка завершена',at:now}]};
 let m=normalizeRecovery(fixture,now);assert.equal(m.state,'online');assert.equal(m.incidents[1].requires_user,true);assert.equal(m.actions[0].result,'Проверка завершена');assert.equal(m.summary.recovered,1);
 assert(!normalizeRecovery(fixture,now+120001).fresh);assert(!normalizeRecovery(fixture,now,true).fresh);assert.equal(normalizeRecovery(null).state,'unknown');assert.equal(normalizeRecovery({...fixture,incidents:[{state:'arbitrary',reason:'x'}]},now).incidents.length,0);
 const s=require('./jarvis_sphere3d.js').summarizeBoot({checked_at:now,nodes:[{id:'recovery-u',state:'running'}]},now);assert.equal(s.rows.find(x=>x.id==='recovery-u').state,'running');console.log('U freshness, actual incident/action state, manual blocker, unknown, boot running distinction: PASS');
+
+assert.equal(recoveryHelp("freefall")[0],"#deck");assert.equal(recoveryHelp("quota")[0],"#workflow");assert.equal(recoveryHelp("google")[0],"/setup");assert.equal(recoveryHelp("dify")[0],"#dify");console.log("U owner links: PASS");

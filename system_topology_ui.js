@@ -10,7 +10,7 @@
   const actions=e("div","topology-actions"),refresh=e("button","secondary","Обновить"),limits=e("button","secondary",checking?"Проверяем лимиты…":"Проверить лимиты");refresh.type=limits.type="button";refresh.onclick=()=>load(true);limits.disabled=checking;limits.onclick=async()=>{checking=true;render(last);try{const r=await fetch("/api/system/limits",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});if(!r.ok)throw Error();await load(true)}catch{root.prepend(e("p","pc-error","Лимиты не удалось проверить."))}finally{checking=false;if(last)render(last)}};actions.append(refresh,limits);header.append(title,actions);root.append(header);
   const checks=e("div","topology-actions");for(const [kind,label] of [["sheets","Проверить реестр"],["docs","Проверить паспорт проекта"]]){const b=e("button","secondary",label);b.type="button";b.onclick=async()=>{b.disabled=true;try{const id=new URLSearchParams(location.search).get("project");if(kind==="docs"&&!id)throw Error("Откройте конкретный проект");const r=await fetch("/api/system/source-check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(kind==="docs"?{kind,project_id:id}:{kind})});const x=await r.json();if(!r.ok||x.status!=="connected")throw Error("Чтение не подтверждено: проверьте отдельное разрешение Google.");await load(true)}catch(err){checks.append(e("p","pc-error",err.message))}finally{b.disabled=false}};checks.append(b)}root.append(checks);
   const map=new Map((d.nodes||[]).map(x=>[x.id,x]));const status=e("div","topology-pulse");const active=(d.nodes||[]).filter(x=>["online","running"].includes(x.state)).length;status.append(e("span","topology-beacon","●"),e("strong","",active+"/"+(d.nodes||[]).length+" подтверждено онлайн"),e("span","muted","Проверено "+new Date(d.checked_at*1000).toLocaleTimeString("ru",{timeZone:"Europe/Kyiv",hour12:false})));root.append(status);
-  const board=e("div","topology-board");for(const [name,ids] of lanes){const lane=e("section","topology-lane");lane.append(e("p","topology-lane-label",name));const cardbox=e("div","topology-cardbox");for(const id of ids){const x=map.get(id);if(!x)continue;const card=e(x.link?"a":"article","topology-card "+x.state);if(x.link)card.href=x.link;const head=e("div","topology-card-head");if(x.id==="telegram"){const orb=e("span","jo-friend-icon jarvis-mini-target is-friday");orb.setAttribute("aria-hidden","true");head.append(orb)}head.append(e("strong","",x.label),e("span","topology-badge",labels[x.state]||"Не проверено"));card.append(head,e("p","",x.evidence));cardbox.append(card)}lane.append(cardbox);board.append(lane)}root.append(board);
+  const board=e("div","topology-board");for(const [name,ids] of lanes){const lane=e("section","topology-lane");lane.append(e("p","topology-lane-label",name));const cardbox=e("div","topology-cardbox");for(const id of ids){const x=map.get(id);if(!x)continue;const card=e(x.link?"a":"article","topology-card "+x.state);card.dataset.service=id;if(x.link)card.href=x.link;const head=e("div","topology-card-head");if(x.id==="telegram"){const orb=e("span","jo-friend-icon jarvis-mini-target is-friday");orb.setAttribute("aria-hidden","true");head.append(orb)}head.append(e("strong","",x.label),e("span","topology-badge",labels[x.state]||"Не проверено"));card.append(head,e("p","",x.evidence));cardbox.append(card)}lane.append(cardbox);board.append(lane)}root.append(board);
   const catalogs=e("div","topology-catalogs");for(const g of d.catalogs||[]){const d0=e("details","topology-catalog");d0.append(e("summary","",g.label+" · "+(g.items||[]).length),e("p","muted",g.note||""));const grid=e("div","topology-plugin-grid");for(const item of g.items||[]){const it=e("div","topology-plugin");it.append(e("strong","",item.name),e("span","muted",({enabled:"включён",disabled:"выключен",cached:"в кэше",configured:"настроен",present:"код / навык найден"}[item.state]||"не проверен")+" · "+item.kind));grid.append(it)}d0.append(grid);catalogs.append(d0)}root.append(catalogs);
   const route=e("div","topology-route");route.append(e("strong","","Как проходит задача"),e("span","","Вход → AUTO / очереди → Qwen или Codex / Gemini → независимая проверка → решение владельца → разрешённые операции"));root.append(route);
   const qs=d.qwen?.sources||{};if(Object.keys(qs).length){const q=e("div","topology-route");q.append(e("strong","","Общий Qwen · источники"),e("span","",Object.entries(qs).map(([k,v])=>k+": "+(v.done||0)+" выполнено, "+(v.queued||0)+" в очереди").join("  ·  ")));root.append(q)}
@@ -32,22 +32,38 @@
   const checked=time(raw?.checked_at),fresh=!forceStale&&Number.isFinite(checked)&&checked<=now+10000&&now-checked<=120000;
   const incidents=Array.isArray(raw?.incidents)?raw.incidents.slice(0,100).filter(x=>x&&typeof x==="object"&&Object.hasOwn(states,x.state)).map(x=>({
    service:clean(x.service,80),label:clean(x.label,80)||clean(x.service,80)||"Компонент",state:x.state,reason:clean(x.reason),
-   failures:number(x.failures),attempts:number(x.attempts),next_retry:time(x.next_retry),updated_at:time(x.updated_at),requires_user:x.requires_user===true
+   failures:number(x.failures),attempts:number(x.attempts),next_retry:time(x.next_retry),updated_at:time(x.updated_at),requires_user:x.requires_user===true,manual_retry:x.manual_retry===true
   })):[];
   const actions=Array.isArray(raw?.actions)?raw.actions.slice(0,100).filter(x=>x&&typeof x==="object").map(x=>({service:clean(x.service,80),action:clean(x.action,150),result:clean(x.result,200),at:time(x.at)})).filter(x=>x.action||x.result):[];
   const state=fresh&&Object.hasOwn(daemonLabels,raw?.state)?raw.state:"unknown";
   const count=(key,fallback)=>number(raw?.summary?.[key])??fallback;
   const summary={active:count("active",incidents.filter(x=>["observing","repairing","deferred","failed"].includes(x.state)).length),blocked:count("blocked",incidents.filter(x=>x.state==="blocked").length),recovered:count("recovered",incidents.filter(x=>x.state==="recovered").length)};
-  return {state,checked,fresh,enabled:typeof raw?.enabled==="boolean"?raw.enabled:null,incidents,actions,summary};
+  return {state,checked,fresh,enabled:typeof raw?.enabled==="boolean"?raw.enabled:null,incidents,actions,summary,request:raw?.request&&typeof raw.request==="object"?{service:clean(raw.request.service,80),action:clean(raw.request.action,30),state:clean(raw.request.state,30),result:clean(raw.request.result,260)}:null};
  }
- if(typeof module==="object"&&module.exports)module.exports.normalizeRecovery=normalizeRecovery;
+ const ownerHelp={
+  control:["#overview","Открыть Control","Проверьте локальный сервер и журнал. Если U не отвечает, запустите установленный Control на Mac."],
+  gateway:["#gateway","Открыть Gateway","Проверьте состояние подписочной авторизации и очередь; не запускайте второй сеанс."],
+  watch:["#watch","Открыть Watch","Проверьте, не выключен ли Watch и включены ли нужные чаты."],
+  friday:["#watch","Открыть Пятницу / Watch","Проверьте heartbeat Пятницы и действующую Telegram-сессию."],
+  delivery:["#watch","Открыть доставку Watch","Проверьте выбранный режим доставки и состояние Пятницы."],
+  qwen:["#gateway","Открыть локальный Gateway","Проверьте локальный Qwen worker; не прерывайте активную генерацию."],
+  "qwen-links":["#workflow","Открыть карту связей","Дождитесь проверки локальных маршрутов; U не включает платный fallback."],
+  "desktop-commander":["#deck","Открыть устройства","Проверьте разрешённый Desktop Commander на Mac. Локальный процесс не доказывает облачную связь."],
+  freefall:["#deck","Открыть Freefall","Откройте Freefall и проверьте выданные macOS разрешения для именно этого приложения. U не меняет разрешения."],
+  chrome:["#deck","Открыть Chrome CDP","CDP запускается по вашей команде; не требуется постоянно."],
+  dify:["#dify","Открыть диагностику Dify","Необязательный сервис; ничего не нужно чинить, если он не используется."],
+  google:["/setup","Открыть настройку Google","Проверьте согласие и отдельные OAuth-разрешения нужного адаптера. U не получает новые разрешения."],
+  quota:["#workflow","Открыть лимит Gemini · Antigravity","Проверьте резерв Antigravity через `agy usage --json` или раздел Gateway. Дождитесь восстановления защитного резерва; не обходите его."]
+ };
+ function recoveryHelp(service){return ownerHelp[service]||["#workflow","Открыть систему","Уточните состояние в журнале и устраните указанный блокер."]}
+ if(typeof module==="object"&&module.exports)Object.assign(module.exports,{normalizeRecovery,recoveryHelp});
  if(typeof document==="undefined")return;
  const topology=document.getElementById("system-live-topology"),home=document.getElementById("jarvis-orbit-home");
  if(!topology&&!home)return;
  const el=(tag,cls,txt)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(txt!==undefined)x.textContent=txt;return x};
  const box=el("section","u-recovery"),mini=el("section","u-home");box.id="recovery-u-panel";mini.id="recovery-u-home";
  topology?.insertAdjacentElement("beforebegin",box);home?.insertAdjacentElement("afterend",mini);
- let last=null,busy=false,timer=0,loadError=false;
+ let last=null,busy=false,timer=0,loadError=false,actionBusy=false,actionNotice="";
  const labelTime=x=>Number.isFinite(x)?new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(x):"не подтверждено";
  function title(m){
   if(!m.fresh||m.state==="unknown")return "Статус U не подтверждён";
@@ -71,6 +87,8 @@
   for(const [n,label] of [[m.summary.active,"В работе / ожидании"],[m.summary.blocked,"Требуют решения"],[m.summary.recovered,"Подтверждённые восстановления"]]){
    const item=el("div","u-stat");item.append(el("strong","",m.fresh?String(n):"—"),el("small","",label));stats.append(item)}
   box.append(stats,el("p","u-timestamp",Number.isFinite(m.checked)?"Срез: "+labelTime(m.checked)+(m.fresh?"":" · устарел"):(loadError?"Проверка не удалась":"Ожидаем свежий срез")));
+  if(actionNotice)box.append(el("p","u-muted",actionNotice));
+  if(m.request)box.append(el("p","u-manual",m.request.result||"Запрос ожидает обработки"));
   const list=el("div","u-incidents");
   const sortOrder={repairing:0,blocked:1,failed:2,observing:3,deferred:4,recovered:5,healthy:6};
   const shown=m.incidents.filter(x=>x.state!=="healthy").sort((a,b)=>sortOrder[a.state]-sortOrder[b.state]||(b.updated_at||0)-(a.updated_at||0)).slice(0,12);
@@ -80,6 +98,20 @@
    const details=[];if(i.failures!==null)details.push("Сбоев: "+i.failures);if(i.attempts!==null)details.push("Попыток: "+i.attempts);if(Number.isFinite(i.next_retry)&&i.state==="deferred")details.push("Следующая проверка: "+labelTime(i.next_retry));if(Number.isFinite(i.updated_at))details.push("Обновлено: "+labelTime(i.updated_at));
    if(details.length)item.append(el("small","u-muted",details.join(" · ")));
    if(i.requires_user||i.state==="blocked")item.append(el("p","u-manual","Автоматические действия остановлены. Уточните указанный блокер; подтверждение, учётные данные и лимиты не обходятся."));
+   if(i.state!=="healthy"&&i.state!=="recovered"){
+    const [href,label,hint]=recoveryHelp(i.service),controls=el("div","u-owner-actions");item.append(el("p","u-muted",hint));
+    const link=el("a","secondary u-owner-link",label);link.href=href;controls.append(link);
+    const exact={freefall:"#computer",chrome:"#chrome","desktop-commander":"#devices",quota:'[data-service="gemini"]'};
+    if(exact[i.service])link.onclick=()=>setTimeout(()=>document.querySelector(exact[i.service])?.scrollIntoView({block:"center",behavior:"smooth"}),250);
+    if(i.service==="quota"){const help=el("a","secondary u-owner-link","Как открыть лимиты Antigravity");help.href="https://antigravity.google/docs/cli/commands/usage/";help.target="_blank";help.rel="noopener noreferrer";controls.append(help)}
+    if(i.service==="freefall"){
+     for(const [url,txt] of [["x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility","macOS · Универсальный доступ"],["x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture","macOS · Запись экрана"]]){const a=el("a","secondary u-owner-link",txt);a.href=url;controls.append(a)}
+    }
+    const pending=actionBusy||["queued","running"].includes(m.request?.state);
+    const check=el("button","secondary","Проверить сейчас");check.type="button";check.disabled=pending||!m.fresh||m.state!=="online";check.onclick=()=>sendAction(i.service,"check");controls.append(check);
+    if(i.manual_retry&&["blocked","failed"].includes(i.state)){const retry=el("button","secondary","Повторить безопасное восстановление");retry.type="button";retry.disabled=pending||!m.fresh||m.enabled===false||(Number.isFinite(i.next_retry)&&i.next_retry>Date.now());retry.onclick=()=>sendAction(i.service,"retry");controls.append(retry)}
+    item.append(controls)
+   }
    list.append(item)}
   box.append(el("h3","","Инциденты"),list);
   const journal=el("details","u-journal");journal.open=journalWasOpen??m.incidents.some(x=>x.state==="repairing");journal.append(el("summary","","Журнал действий U · "+m.actions.length));
@@ -88,6 +120,16 @@
   box.append(journal);
   const link=el("a","u-open","Открыть журнал U →");link.href="#workflow";link.onclick=()=>setTimeout(()=>box.scrollIntoView({block:"start",behavior:global.matchMedia?.("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"}),120);
   const miniName=el("div","u-home-title");miniName.append(el("strong","",current),el("small","u-muted",m.fresh?m.summary.active+" активных · "+m.summary.blocked+" требуют решения · "+m.summary.recovered+" восстановлено":"Нет свежего среза"));mini.append(icon(),miniName,link);if(refreshHadFocus)refresh.focus({preventScroll:true});
+ }
+ async function sendAction(service,action){
+  if(actionBusy)return;actionBusy=true;actionNotice="Отправляем запрос U…";render();
+  try{
+   const r=await fetch("/api/recovery-u/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:crypto.randomUUID(),service,action})});
+   const d=await r.json();if(!r.ok)throw new Error(d.error||"Запрос не принят");
+   actionNotice="Запрос принят. U выполнит фактическую проверку; статус не изменился вручную.";
+   last={...last,request:d};setTimeout(()=>load(true),1600);
+  }catch(e){actionNotice=clean(e.message)||"Не удалось передать запрос U"}
+  finally{actionBusy=false;render()}
  }
  function visible(){return !document.hidden&&["","#overview","#workflow"].includes(location.hash)}
  async function load(force=false){

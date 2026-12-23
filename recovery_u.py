@@ -22,6 +22,7 @@ def read_status(root,now=None):
  try:v=load(root);now=time.time() if now is None else now
  except (OSError,ValueError,TypeError):return initial()
  if not isinstance(v.get("checked_at"),(int,float)) or now-v["checked_at"]>INTERVAL*4 or v["checked_at"]>now+5:v["state"]="unknown";v["enabled"]=False
+ v["request"]=request_status(root)
  return v
 def save(root,v):
  root=Path(root);private(root,stat.S_ISDIR);dest=root/"recovery-u.json"
@@ -32,6 +33,67 @@ def save(root,v):
   os.replace(tmp,dest)
  finally:
   if os.path.exists(tmp):os.unlink(tmp)
+class RequestConflict(ValueError):pass
+def _request_read(root):
+ p=Path(root)/"recovery-u-request.json"
+ if not os.path.lexists(p):return {"recent":[],"request":None}
+ private(p,stat.S_ISREG)
+ if p.stat().st_size>16000:raise ValueError("Invalid U request state")
+ return json.loads(p.read_text())
+def _request_write(root,state):
+ dest=Path(root)/"recovery-u-request.json"
+ if os.path.lexists(dest):private(dest,stat.S_ISREG)
+ fd,tmp=tempfile.mkstemp(prefix=".u-request-",dir=root)
+ try:
+  with os.fdopen(fd,"w") as f:json.dump(state,f);f.flush();os.fsync(f.fileno())
+  os.replace(tmp,dest)
+ finally:
+  if os.path.exists(tmp):os.unlink(tmp)
+def _request_locked(root,fn):
+ root=Path(root);private(root,stat.S_ISDIR)
+ p=root/"recovery-u-request.lock";fd=os.open(p,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+ try:
+  private(p,stat.S_ISREG);fcntl.flock(fd,fcntl.LOCK_EX);return fn(root,_request_read(root))
+ finally:os.close(fd)
+def request_status(root):
+ try:
+  d=_request_read(root).get("request")
+  return {k:d.get(k) for k in ("id","service","action","state","requested_at","result")} if isinstance(d,dict) else None
+ except (OSError,ValueError,TypeError):return None
+def queue_request(root,data,now=None):
+ now=time.time() if now is None else now
+ if not isinstance(data,dict) or set(data)!={"id","service","action"} or not isinstance(data["id"],str) or not re.fullmatch(r"[a-f0-9-]{36}",data["id"]) or data["service"] not in NAMES or data["action"] not in ("check","retry"):raise ValueError("Некорректное действие U")
+ status=read_status(root,now)
+ if status["state"]!="online":raise RequestConflict("U не отвечает; проверьте сервис")
+ incident=next((i for i in status["incidents"] if i.get("service")==data["service"]),None)
+ if not incident:raise ValueError("Инцидент не найден")
+ if data["action"]=="retry":
+  if data["service"] not in LABELS or not incident.get("manual_retry") or incident.get("state") not in ("blocked","failed"):raise RequestConflict("Не требуется или невозможно безопасное восстановление")
+  if os.path.lexists(Path(root)/"recovery-u.pause") or (incident.get("next_retry") or 0)>now:raise RequestConflict("U на паузе или действует интервал ожидания")
+ def enqueue(r,state):
+  old=state.get("request")
+  if data["id"] in state.get("recent",[]):raise RequestConflict("Запрос уже принят")
+  if old and old.get("state") in ("queued","running"):raise RequestConflict("U уже выполняет запрос")
+  req={**data,"state":"queued","requested_at":now,"result":"Запрос принят; ожидаем фактической проверки"}
+  state["recent"]=(state.get("recent",[])+[data["id"]])[-100:];state["request"]=req;_request_write(r,state);return req
+ return _request_locked(root,enqueue)
+def claim_request(root,now=None):
+ now=time.time() if now is None else now
+ def claim(r,state):
+  req=state.get("request")
+  if not req:return None
+  if req["state"]=="running" or req["state"]=="queued" and now-req["requested_at"]>120:
+   req.update(state="done",result="Запрос прерван или истёк; проверьте и отправьте новый");_request_write(r,state);return None
+  if req["state"]!="queued":return None
+  req.update(state="running");_request_write(r,state);return dict(req)
+ return _request_locked(root,claim)
+def finish_request(root,req,result):
+ def finish(r,state):
+  cur=state.get("request")
+  if cur and cur.get("id")==req["id"] and cur.get("state")=="running":
+   cur.update(state="done",result=result);_request_write(r,state)
+ return _request_locked(root,finish)
+
 def query_active(root,pending=True):
  """Conservative: unknown active state means no restart. No task content read."""
  try:
@@ -158,7 +220,7 @@ def restart(service,state):
   args.append("-k")
  args.append(f"gui/{os.getuid()}/{LABELS[service]}")
  r=command(args,10);return bool(r and r.returncode==0)
-def cycle(root,prior=None,*,now=None,observe=probe,launch=launch_state,active=query_active,repair=restart,dry=False):
+def cycle(root,prior=None,*,now=None,observe=probe,launch=launch_state,active=query_active,repair=restart,dry=False,manual=None):
  now=time.time() if now is None else now
  try: prior=load(root) if prior is None else prior
  except (OSError,ValueError,TypeError):prior=initial()
@@ -168,6 +230,7 @@ def cycle(root,prior=None,*,now=None,observe=probe,launch=launch_state,active=qu
  paused=os.path.lexists(Path(root)/"recovery-u.pause")
  for svc,(state,reason) in obs.items():
   p=old.get(svc,{})
+  requested=bool(manual and manual.get("service")==svc and manual.get("action")=="retry" and p.get("state") in ("blocked","failed") and svc in LABELS)
   failures=0 if state!="failed" else int(p.get("failures",0))+1
   attempts=int(p.get("attempts",0));next_retry=p.get("next_retry")
   item={"service":svc,"label":NAMES[svc],"state":"healthy","reason":reason,"failures":failures,"attempts":attempts,"next_retry":next_retry,"updated_at":now,"requires_user":False}
@@ -178,6 +241,7 @@ def cycle(root,prior=None,*,now=None,observe=probe,launch=launch_state,active=qu
   elif state in ("optional","unknown","blocked","limited"):
    item.update(state="deferred" if state in ("optional","unknown","limited") else "blocked",reason=reason,requires_user=state=="blocked")
   else:
+   item["manual_retry"]=svc in LABELS and failures>=3
    item.update(state="observing",reason=reason+"; подтверждение "+str(failures)+"/3")
    if failures>=3:
     ls=launch(svc)
@@ -185,13 +249,13 @@ def cycle(root,prior=None,*,now=None,observe=probe,launch=launch_state,active=qu
      item.update(state="blocked",reason="Процесс запущен без подтверждённой связи или служба не загружена; безопасный перезапуск не разрешён",requires_user=True)
     elif active(root,pending=svc!="control") is not False or q.get("busy") or q.get("queued"):
      item.update(state="deferred",reason="Активная/ожидающая работа или состояние неизвестно; U не прерывает")
-    elif attempts>=len(BACKOFF):
+    elif attempts>=len(BACKOFF) and not requested:
      item.update(state="blocked",reason="Лимит безопасных попыток исчерпан",requires_user=True)
     elif next_retry and now<next_retry:
      item.update(state="deferred",reason="Пауза до следующей безопасной проверки")
     elif paused:
      item.update(state="deferred",reason="U на паузе для обслуживания")
-    elif performed:
+    elif performed or (manual and manual.get("action")=="retry" and not requested):
      item.update(state="deferred",reason="Одна восстановительная операция за цикл")
     else:
      if dry:item.update(state="deferred",reason="Dry-run: допустим штатный запуск")
@@ -201,9 +265,23 @@ def cycle(root,prior=None,*,now=None,observe=probe,launch=launch_state,active=qu
       if os.path.lexists(Path(root)/"recovery-u.pause") or current.get(svc,(None,None))[0]!="failed" or launch(svc)!=ls or active(root,pending=svc!="control") is not False or qq.get("busy") or qq.get("queued"):
        item.update(state="deferred",reason="Состояние изменилось; действие отменено")
       else:
-       performed=True;attempts+=1;ok=repair(svc,ls);item.update(state="repairing" if ok else "failed",reason="Штатный launchctl запуск; результат проверяется следующим циклом",attempts=attempts,next_retry=now+BACKOFF[attempts-1]);actions.append({"service":svc,"action":"Штатный запуск службы","result":"Команда принята; требует проверки" if ok else "Запуск не подтверждён","at":now})
+       performed=True;attempts+=1;ok=repair(svc,ls);item.update(state="repairing" if ok else "failed",reason="Штатный launchctl запуск; результат проверяется следующим циклом",attempts=attempts,next_retry=now+BACKOFF[min(attempts-1,len(BACKOFF)-1)]);actions.append({"service":svc,"action":"Штатный запуск службы","result":"Команда принята; требует проверки" if ok else "Запуск не подтверждён","at":now})
+  if item.get("manual_retry") and item["state"]=="blocked" and not (svc in LABELS and launch(svc) in (("running","loaded") if svc in RESTARTABLE_RUNNING else ("loaded",))):item["manual_retry"]=False
   items.append(item)
  return {"state":"online","checked_at":now,"enabled":not dry and not paused,"incidents":items,"actions":actions[-50:],"summary":{"active":sum(i["state"] in ("observing","repairing","failed") for i in items),"blocked":sum(i["state"]=="blocked" for i in items),"recovered":sum(i["state"]=="recovered" for i in items)}}
+def fresh_external_metadata(req):
+ """Only explicit fixed local read probes; never launch sign-in, paid models or writes."""
+ if not req or req.get("action")!="check":return
+ svc=req.get("service")
+ path={"/quota":"/api/system/limits","/google":"/api/artifacts/drive-check"}.get("/"+str(svc))
+ if not path:return
+ import http.client
+ c=http.client.HTTPConnection("127.0.0.1",8765,timeout=35)
+ try:
+  c.request("POST",path,body="{}",headers={"Content-Type":"application/json","Origin":"http://127.0.0.1:8765"})
+  r=c.getresponse();r.read(200000)
+ except OSError:pass
+ finally:c.close()
 def main():
  a=argparse.ArgumentParser();a.add_argument("--root",required=True);a.add_argument("--once",action="store_true");a.add_argument("--dry-run",action="store_true");args=a.parse_args();root=Path(args.root).resolve()
  private(root,stat.S_ISDIR)
@@ -217,8 +295,17 @@ def main():
      from qwen_link_probe import maybe_probe
      maybe_probe(root)
     except Exception:pass
-   save(root,cycle(root))
+   req=claim_request(root)
+   fresh_external_metadata(req)
+   result=cycle(root,manual=req)
+   save(root,result)
+   if req:
+    i=next((x for x in result["incidents"] if x["service"]==req["service"]),None)
+    finish_request(root,req,("Проверка: "+i["reason"]) if i else "Нет подтверждения состояния")
    if args.once:break
-   time.sleep(INTERVAL)
+   for _ in range(INTERVAL):
+    pending=request_status(root)
+    if pending and pending.get("state")=="queued":break
+    time.sleep(1)
  finally:os.close(fd)
 if __name__=="__main__":main()

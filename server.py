@@ -1549,6 +1549,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             raw_body = self._read_body(65_536)
             data = json.loads(raw_body)
+            if path_only == "/api/recovery-u/action":
+                import recovery_u
+                if not origin:return self.json(403,{"error":"Нужно локальное действие"})
+                try:return self.json(202,recovery_u.queue_request(ROOT / ".jarvis-control",data))
+                except recovery_u.RequestConflict as e:return self.json(409,{"error":str(e)})
+                except (ValueError,TypeError):return self.json(400,{"error":"Некорректное действие U"})
+                except (OSError,sqlite3.Error):return self.json(503,{"error":"Локальный журнал U недоступен"})
             if path_only == "/api/project-checklist":
                 if not origin:return self.json(403,{"error":"Нужно локальное действие"})
                 try:return self.json(200,project_checklist.Store(ROOT / ".jarvis-control").apply(data))
