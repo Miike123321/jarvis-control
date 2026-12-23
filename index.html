@@ -78,7 +78,7 @@
     <div class="system-tabs view-section" data-view="system" aria-label="Разделы системы">
       <a href="#workflow" data-pane="workflow">Архитектура</a>
       <a href="#efficiency" data-pane="efficiency">Аудит</a>
-      <a href="#dify" data-pane="dify">Dify</a>
+      <a href="#dify" data-pane="dify">Dify · диагностика</a>
       <a href="#telegram" data-pane="telegram">Telegram</a>
     </div>
 
@@ -235,7 +235,7 @@
         <div>
           <div class="eyebrow">АРХИТЕКТУРА И ТРАССИРОВКА</div>
           <h2 id="workflow-title">Общая архитектура J.A.R.V.I.S.</h2>
-          <p id="workflow-context" class="muted">Все постоянные модули, память (SSD + RAM), настройки и каналы выполнения · клик по модулю открывает паспорт</p>
+          <p id="workflow-context" class="muted">Карта и редактируемый план маршрутов; изменение схемы само по себе не меняет исполняемый процесс. Клик по модулю открывает паспорт.</p>
         </div>
         <div class="workflow-actions">
           <div class="segmented" role="group" aria-label="Режим схемы">
@@ -481,7 +481,7 @@
       <div class="section-head">
         <div><div class="eyebrow">ВИЗУАЛЬНЫЕ ПРОЦЕССЫ</div><h2>Dify Workflows</h2></div>
       </div>
-      <p>Редактор процессов работает в отдельном локальном экземпляре Dify.</p>
+      <p>Необязательная диагностика: отдельный локальный экземпляр Dify не управляет агентами Control.</p>
       <p class="muted" id="dify-status" role="status">Статус ещё не проверен.</p>
       <div class="top-actions">
         <button type="button" class="secondary" id="dify-check">Проверить соединение</button>

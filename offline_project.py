@@ -1,5 +1,5 @@
 """Friday project chat: entirely local context, inference, and unapproved drafts."""
-import json,os,re,sqlite3,stat,time,uuid,threading,subprocess,signal
+import json,os,re,sqlite3,stat,time,uuid,threading,subprocess,signal,hashlib
 from pathlib import Path
 from contextlib import closing
 import project_bundle,portfolio_discussions
@@ -13,6 +13,39 @@ def txt(v,n):
  if not isinstance(v,str) or not v.strip() or len(v)>n:raise ValueError("Некорректный текст")
  return v.strip()
 def pack(v):return json.dumps(v,ensure_ascii=False,separators=(",",":"),allow_nan=False)
+def review_identity(draft):
+ return "friday-review-"+ident(draft["id"])+"-"+str(draft["revision"])
+def review_digest(draft):
+ return hashlib.sha256(pack({k:draft[k] for k in ("id","project_id","kind","title","body","revision")}).encode()).hexdigest()
+def read_only(path):
+ p=Path(path);st=p.lstat()
+ if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:raise ValueError("Unsafe history store")
+ c=sqlite3.connect(p.resolve().as_uri()+"?mode=ro",uri=True,timeout=2);c.row_factory=sqlite3.Row;return c
+def online_history(root,project_id):
+ try:
+  with closing(read_only(Path(root)/"pm-decisions.sqlite")) as c:
+   rows=c.execute("SELECT id,body,answer,created,quality FROM project_chat WHERE project_id=? AND status='done' AND answer IS NOT NULL ORDER BY created DESC LIMIT 3",(project_id,)).fetchall()
+   out=[]
+   for r in rows:
+    try:q=json.loads(r["quality"] or "{}")
+    except (TypeError,ValueError):q={}
+    if q.get("status") in ("blocked","needs_owner","unavailable"):continue
+    out.append({"id":r["id"],"created":r["created"],"body":r["body"],"answer":r["answer"],"source":"online","quality":q.get("status","unreviewed")})
+   return out
+ except (OSError,ValueError,sqlite3.Error):return []
+def auto_history(root,project_id):
+ # Only messages produced by AUTO, never explicit offline conversations.
+ try:
+  with closing(read_only(Path(root)/"route-events.sqlite")) as c:
+   ids={r["id"] for r in c.execute("SELECT id FROM events WHERE project_id=? AND route='qwen' AND reason='короткий вопрос или сводка без внешних действий' ORDER BY created DESC LIMIT 10",(project_id,))}
+  if not ids:return []
+  with closing(read_only(Path(root)/"friday-offline.sqlite")) as c:
+   rows=c.execute("SELECT id,body,answer,created FROM messages WHERE project_id=? AND status='done' AND answer IS NOT NULL ORDER BY created DESC LIMIT 20",(project_id,)).fetchall()
+  return [{"body":r["body"][:500],"answer":r["answer"][:650],"created":r["created"],"source":"Qwen AUTO, unreviewed"} for r in rows if r["id"] in ids][:3]
+ except (OSError,ValueError,sqlite3.Error):return []
+def role_hint(question):
+ terms=((r"бизнес[- ]аналитик|\bBA\b","BA: требования, сценарии, правила, исключения, критерии приёмки"),(r"\bPM\b|проджект|проектн\w+ менеджер","PM: этапы, зависимости, блокеры, следующие действия"),(r"\bPO\b|product owner|продакт","PO: ценность, приоритет, границы MVP, решение владельца"),(r"архитектор|architect","Architect: компоненты, связи, ограничения и риски"),(r"\bQA\b|тестировщик","QA: позитивные и негативные случаи, проверяемая приёмка"))
+ return next((label for rx,label in terms if re.search(rx,question,re.I)), "PM/PO: конкретный ответ по текущему проекту")
 def local_context(root,project_id,question,*,bundle=project_bundle.load,discussions=portfolio_discussions.read):
  ident(project_id);root=Path(root);p=root/"project-portfolio.json"
  st=p.lstat()
@@ -20,7 +53,7 @@ def local_context(root,project_id,question,*,bundle=project_bundle.load,discussi
  data=json.loads(p.read_text());item=next((x for x in data.get("projects",[]) if x.get("id")==project_id),None)
  if not item:raise ValueError("Проект не найден в локальном срезе")
  ctx={k:str(item.get(k,"") or "")[:500] for k in ("name","owner","status","deadline","action","related","passport")}
- ctx["project_id"]=project_id;ctx["registry_read_at"]=data.get("readAt","");ctx["bundle_verified_at"]=None;ctx["evidence"]=[]
+ ctx["role_hint"]=role_hint(question);ctx["project_id"]=project_id;ctx["registry_read_at"]=data.get("readAt","");ctx["bundle_verified_at"]=None;ctx["evidence"]=[]
  try:
   d=discussions().get("projects",{}).get(project_id,{})
   ctx["discussion"]={k:str(d.get(k,"") or "")[:500] for k in ("task","related","updatedAt")}
@@ -55,7 +88,7 @@ def run_local(root,context,history,body):
  if not model_ready(root):raise RuntimeError("Локальная модель не установлена")
  env={k:v for k,v in os.environ.items() if k in ("PATH","HOME","USER","LOGNAME","TMPDIR","LANG","LC_ALL","LC_CTYPE")}
  env.update(HF_HOME=str(llm/"hf-cache"),HF_HUB_OFFLINE="1",TRANSFORMERS_OFFLINE="1",HF_HUB_DISABLE_TELEMETRY="1",PYTHONNOUSERSITE="1")
- history=[{"body":str(h.get("body",""))[:500],"answer":str(h.get("answer",""))[:650]} for h in history[-3:]]
+ history=[{"body":str(h.get("body",""))[:500],"answer":str(h.get("answer",""))[:650],"source":h.get("source","Friday-local"),"quality":h.get("quality","unreviewed")} for h in history[-3:]]
  payload=pack({"context":context,"history":history,"body":body})
  sandbox=Path("/usr/bin/sandbox-exec")
  if not sandbox.is_file():raise RuntimeError("Изоляция локальной сети недоступна")
@@ -90,10 +123,31 @@ class Offline:
   with closing(self.db()) as c:
    self.expire(c);rows=c.execute("SELECT id,project_id,body,status,answer,created,updated FROM messages WHERE project_id=? ORDER BY created DESC LIMIT 30",(project_id,)).fetchall()
    drafts=[dict(x) for x in c.execute("SELECT * FROM drafts WHERE project_id=? ORDER BY updated DESC LIMIT 40",(project_id,))]
+  for draft in drafts:
+   if draft["state"]=="needs_review":draft.update(self.review_status(draft))
   try:
    ctx=self.context(self.root,project_id,"");snap={"registry_read_at":ctx.get("registry_read_at"),"bundle_verified_at":ctx.get("bundle_verified_at"),"evidence_count":len(ctx.get("evidence",[]))}
   except (ValueError,OSError,KeyError,TypeError):snap={}
   return {"messages":[dict(r)|{"quality":{"status":"offline_unreviewed","author":"Qwen"} if r["answer"] and r["status"]=="done" else None} for r in reversed(rows)],"drafts":drafts,"model_ready":model_ready(self.root),"snapshot":snap,"mode":"offline-local"}
+ def review_draft(self,project_id,id,revision):
+  ident(project_id);ident(id)
+  if type(revision) is not int:raise ValueError("Неверная редакция")
+  with closing(self.db()) as c:
+   row=c.execute("SELECT * FROM drafts WHERE project_id=? AND id=? AND revision=? AND state='needs_review'",(project_id,id,revision)).fetchone()
+  if not row:raise ValueError("Черновик или редакция не найдены; сначала передайте на проверку.")
+  draft=dict(row);return {k:draft[k] for k in ("id","project_id","kind","title","body","revision")}|{"request_id":review_identity(draft),"digest":review_digest(draft)}
+ def review_status(self,draft):
+  rid=review_identity(draft)
+  try:
+   with closing(read_only(self.root/"pm-decisions.sqlite")) as c:
+    r=c.execute("SELECT context,status,quality FROM project_chat WHERE project_id=? AND id=?",(draft["project_id"],rid)).fetchone()
+   if not r:return {"review_status":"not_sent"}
+   h=json.loads(r["context"]).get("friday_handoff",{})
+   if h.get("digest")!=review_digest(draft):return {"review_status":"blocked"}
+   q=json.loads(r["quality"] or "{}")
+   state="passed" if r["status"]=="done" and q.get("status")=="passed" else "blocked" if r["status"] in ("done","blocked") else r["status"]
+   return {"review_status":state,"review_request_id":rid}
+  except (OSError,ValueError,sqlite3.Error):return {"review_status":"not_sent"}
  def submit(self,project_id,request_id,body):
   ident(project_id);ident(request_id);body=txt(body,4000)
   with closing(self.db()) as c:
@@ -121,8 +175,9 @@ class Offline:
       self.expire(c);r=c.execute("SELECT * FROM messages WHERE status='queued' ORDER BY created,id LIMIT 1").fetchone()
       if not r:c.execute("COMMIT");return
       token=uuid.uuid4().hex;c.execute("UPDATE messages SET status='running',token=?,lease=?,updated=? WHERE id=?",(token,time.time()+150,time.time(),r["id"]));c.execute("COMMIT")
-      past=[dict(x) for x in reversed(c.execute("SELECT body,answer FROM messages WHERE project_id=? AND status='done' AND id<>? ORDER BY created DESC LIMIT 3",(r["project_id"],r["id"])).fetchall())]
+      past=[dict(x)|{"source":"Friday-local","quality":"offline_unreviewed"} for x in c.execute("SELECT id,body,answer,created FROM messages WHERE project_id=? AND status='done' AND id<>? ORDER BY created DESC LIMIT 3",(r["project_id"],r["id"])).fetchall()]
      except Exception:c.execute("ROLLBACK");raise
+    past=sorted(past+online_history(self.root,r["project_id"]),key=lambda x:(x["created"],x["id"]))[-3:]
     try:answer=txt(self.runner(self.root,json.loads(r["context"]),past,r["body"]),6000);status="done"
     except Exception:answer="Не удалось получить локальный ответ. Внешние модели не вызываются. Проверьте доступность Qwen.";status="blocked"
     with closing(self.db()) as c:c.execute("UPDATE messages SET status=?,answer=?,updated=?,lease=NULL,token=NULL WHERE id=? AND status='running' AND token=? AND lease>?",(status,answer,time.time(),r["id"],token,time.time()))

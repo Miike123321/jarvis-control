@@ -26,8 +26,8 @@ Open **http://127.0.0.1:8766/**. No subscription, account, token, API key, or pr
 ### What's new — Harness+ / Friday
 
 - **Project Cockpit:** a project-specific workspace with an always-available chat, requirements, decisions, diagrams, roadmap, presentations and history.
-- **Friday Offline Mode:** local Qwen inference on Apple Silicon with network access denied at the inference process. Read cached project materials, discuss a project, save and revise a local decision, task, note or document, then hand it over for review when connected. Nothing publishes automatically.
-- **AUTO routing:** exact saved fields cost no model call, routine questions can use Friday, complex deliverables use an official subscription CLI, and explicit cloud-source tasks can enter an owner-approved connector queue.
+- **Friday Offline Mode:** local Qwen inference on Apple Silicon with network access denied at the inference process. Read cached project materials, discuss a project, save and revise a local decision, task, note or document, then hand it over for review when connected. Nothing publishes automatically. Explicit revision-scoped handoff to Codex and Gemini links the review result back to the local draft.
+- **AUTO routing:** exact saved fields cost no model call; routine questions can use Friday; complex deliverables use an official subscription CLI. Only prior AUTO answers may travel to online model context automatically; explicit offline drafts remain local until selected for review. Per-provider shared execution leases and actual usage metadata cover built-in CLI calls.
 - **New project intake:** one brief, durable Architect → BA/PO → PM → artifacts → independent review → owner approval; explicit registration can be queued to a separately configured authorized connector worker.
 - **Anti-Slop Gate:** deterministic validation, opposite-provider high-effort review, one repair attempt, explicit approval. If quota or review is unavailable the proposal is blocked, not silently approved.
 - **Gateway:** personal loopback text-only OpenAI-compatible endpoint, scoped revocable local keys, rate limits, idempotency, and a 30% subscription reserve. Uses official Codex and Antigravity CLI routes; no paid API fallback.
@@ -265,3 +265,8 @@ https://<your-node>.tailXXXX.ts.net/mcp/<TOKEN>
 ## Лицензия
 
 Проект распространяется под лицензией [MIT](LICENSE).
+
+### Local Gateway routes
+- `codex/agent`: official subscribed Codex CLI.
+- `gemini/agent`: official subscribed Gemini CLI.
+- `friday/agent`: network-denied local Qwen, no model API or subscription usage. Select the exact Friday scope when issuing a local client key. All routes are text-only, loopback, bounded and do not load your project/Telegram context automatically.

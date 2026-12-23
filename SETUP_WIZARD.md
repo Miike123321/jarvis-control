@@ -2,7 +2,7 @@
 
 A bounded, reusable, framework-free browser UI component (`setup_wizard.js` + `setup_wizard.css`) for guiding operators through JARVIS Control setup without collecting secrets or faking provider connections.
 
-> **Scope notice:** This is a UI skeleton only. It does **not** connect to real providers, store credentials, or use `localStorage`/`sessionStorage`. When `backendAvailable` is `false`, the component explicitly shows **Demo / Awaiting backend connection** and emits callbacks to the parent host.
+> **Scope notice:** The reusable UI component does not itself connect to providers or store credentials. The live Control host (`setup_wizard_host.js`, `setup_status.py`, `drive_oauth.py`) checks the local services and manages Desktop OAuth on the Mac. Seven green core steps do not mean every optional integration is connected. The Drive permission is per-app files only; source refresh and other connectors are separately verified. Browser storage is not used for credentials. When `backendAvailable` is `false`, the component explicitly shows **Demo / Awaiting backend connection** and emits callbacks to the parent host.
 
 ## Files
 

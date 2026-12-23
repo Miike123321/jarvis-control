@@ -81,8 +81,26 @@ def run_staged_job(job,approved_root,cli,*,subscription_verified=False,popen=sub
     """
     if not subscription_verified:return {"status":"blocked","reason":"subscription_not_verified"}
     args,cwd,_=build_command(job,approved_root,cli)
+    if popen is not subprocess.Popen:
+        return _execute(job,args,cwd,popen)
+    # Every real built-in CLI caller shares the same per-provider lease.
+    from model_execution import Lease
+    from project_intake_runner import provider_verified
+    runtime=Path(__file__).resolve().parent.parent/".jarvis-control"
     try:
-        process=popen(args,cwd=cwd,env=clean_env(),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)
+        with Lease(runtime,job.provider) as lease:
+            fresh=provider_verified(job.provider)
+            if not fresh or Path(fresh).resolve()!=Path(cli).resolve():return {"status":"blocked","reason":"subscription_reserve_or_auth_unverified"}
+            lease.start()
+            result=_execute(job,args,cwd,popen,pass_fds=(lease.fd,))
+            lease.finish(result)
+            return result
+    except BlockingIOError:return {"status":"blocked","reason":"provider_busy_no_automatic_retry"}
+    except (OSError,ValueError):return {"status":"blocked","reason":"shared_execution_guard_unavailable"}
+
+def _execute(job,args,cwd,popen,**kwargs):
+    try:
+        process=popen(args,cwd=cwd,env=clean_env(),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True,**kwargs)
     except OSError:return {"status":"blocked","reason":"cli_unavailable"}
     try:
         stdout,stderr=process.communicate(timeout=job.timeout)

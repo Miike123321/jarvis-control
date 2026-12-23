@@ -34,6 +34,12 @@ class KeyTests(unittest.TestCase):
   for t in ts:t.start()
   for t in ts:t.join(5)
   self.assertEqual(sorted(out),[False,True])
+ def test_friday_requires_exact_scope(self):
+  for scope in ("friday/*","friday/other"):
+   with self.assertRaises(ValueError):self.g.issue("test",[scope])
+  k=self.g.issue("local",["friday/agent"])["key"]
+  self.assertTrue(self.g.authorize(k,"friday/agent")["ok"])
+  self.assertEqual(self.g.authorize(k,"codex/agent")["reason"],"scope_denied")
  def test_db_private(self):
   self.path.chmod(0o644)
   with self.assertRaises(PermissionError):GatewayKeys(self.path)

@@ -1,6 +1,6 @@
-# Durable tasks (staged component)
+# Durable tasks (deployed component)
 Standard-library SQLite dispatcher; not an agent runner. Pass a dedicated local SQLite path (not the live Journal DB). `submit(idempotency_key, payload, dependencies=(), retry_safe=False)` creates an ID or returns the same ID for identical payload and dependencies; conflicting reuse is rejected. Dependencies must already exist. `claim(owner, lease_seconds=60)` reserves one ready task atomically and returns a fencing token. `heartbeat`, `checkpoint`, and `finish` accept only the current unexpired token; cancellation and events are atomic. `get` returns decoded payload and checkpoint. `cancel` only changes queued/running tasks. Failed dependencies block child tasks.
 
 On an expired lease the default is blocked for manual review; only explicitly retry-safe tasks may be reclaimed within their persisted attempt limit. The dispatcher cannot guarantee external side effects exactly once; use verified idempotent operations, do not classify unverified external side effects as retry-safe. Generic error state does not persist raw model output. Never store secrets in payloads/checkpoints. No work is started by this module itself.
 
-Run: `python3 -m unittest -v test_durable_tasks.py`. Before enabling production work, integrate with Control, test on an isolated database and require separate readback of external results. This is staged software, not yet a deployed workflow.
+Run: `python3 -m unittest -v test_durable_tasks.py`. Control now uses this dispatcher for project chat, intake and artifact generation. External operations still require separate idempotency and verified readback.

@@ -26,7 +26,7 @@ class DriveOAuthTests(unittest.TestCase):
    root=Path(tmp)
    self.assertEqual(d.status(root)["status"],"not_connected")
    def login(args,**kwargs):
-    path=Path(kwargs["env"]["CLOUDSDK_CONFIG"]);self.assertIn("--scopes="+d.SCOPE,args);self.assertNotIn("synthetic"," ".join(args));self.assertEqual(path.stat().st_mode&0o777,0o700)
+    path=Path(args[-2]);self.assertIn("--authorize",args);self.assertNotIn("synthetic"," ".join(args));self.assertEqual(path.stat().st_mode&0o777,0o700);self.assertEqual(Path(args[-1]).stat().st_mode&0o777,0o600);self.assertEqual(d.SCOPE,"https://www.googleapis.com/auth/drive.file")
     file=path/"application_default_credentials.json";file.write_text("{}");file.chmod(0o600);return subprocess.CompletedProcess(args,0)
    with patch("drive_oauth.subprocess.run",side_effect=login),patch("drive_oauth.check",return_value={"status":"connected","message":"Synthetic check"}):
     d.start(root,CONFIG)

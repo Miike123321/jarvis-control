@@ -1643,6 +1643,12 @@ class Handler(BaseHTTPRequestHandler):
                     try:ctx["brief"]=project_bundle.load(ident).get("brief","")[:2500]
                     except (OSError,ValueError):pass
                     message=data.get("message");rid=data.get("request_id");mode=data.get("mode","online")
+                    handoff=data.get("friday_draft")
+                    if handoff is not None:
+                        if not isinstance(handoff,dict) or set(handoff)!={"id","revision"} or mode!="online" or message!="Подготовь проверенный документ по черновику Пятницы.":raise ValueError("Некорректная передача черновика.")
+                        offline=offline_project.Offline(ROOT / ".jarvis-control")
+                        h=offline.review_draft(ident,handoff["id"],handoff["revision"]);rid=h["request_id"];ctx["friday_handoff"]=h
+                    elif mode=="auto":ctx["auto_history"]=offline_project.auto_history(ROOT / ".jarvis-control",ident)
                     if mode not in ("auto","online") or not isinstance(message,str):raise ValueError("Неверный режим")
                     route,reason,answer=route_policy.choose(message,ctx) if mode=="auto" else ("codex","Явный выбор JARVIS Online",None)
                     service=project_chat.ProjectChat(ROOT / ".jarvis-control" / "pm-decisions.sqlite",ROOT / ".jarvis-control" / "project-chat-queue.sqlite")
@@ -1706,8 +1712,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(403, {"error": "Требуется локальный браузер"})
                 try:
                     return self.json(200, project_portfolio.refresh())
-                except (ValueError, OSError) as exc:
-                    return self.json(503, {"error": str(exc)})
+                except Exception:
+                    return self.json(503, {"error": "Прямое чтение реестра требует отдельного разрешения Google Sheets; текущий Drive OAuth сохраняет только файлы приложения. Используйте подтверждённый локальный срез или обновление карточки через Dot."})
             if self.path.startswith("/api/telegram/"):
                 if not origin or not isinstance(data, dict):
                     return self.json(403, {"error": "Local browser required"})

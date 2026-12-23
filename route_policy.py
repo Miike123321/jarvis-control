@@ -48,4 +48,5 @@ class Routes:
        if type(t) is int and t>=0:x["tokens"]+=t;x["token_samples"]+=1
       except (ValueError,TypeError):pass
    except sqlite3.Error:pass
-  return {"routes_24h":calls,"gateway_24h":gateway,"local_or_script":calls.get("direct",0)+calls.get("qwen",0)+calls.get("cloud",0),"billing":"Без дополнительных модельных API; стоимость подписок не распределяется на запросы."}
+  from model_execution import metrics as model_metrics
+  return {"routes_24h":calls,"gateway_24h":gateway,"model_execution_24h":model_metrics(self.root),"local_or_script":calls.get("direct",0)+calls.get("qwen",0)+calls.get("cloud",0),"billing":"Без дополнительных модельных API; стоимость подписок не распределяется на запросы."}

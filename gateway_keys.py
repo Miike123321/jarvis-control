@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib, json, math, os, re, secrets, sqlite3, stat, time, uuid
 from pathlib import Path
 from contextlib import closing
-PROVIDERS=frozenset({"codex","gemini","claude","ollama"})
+PROVIDERS=frozenset({"codex","gemini","claude","ollama","friday"})
 ROUTE=re.compile(r"^[a-z][a-z0-9_-]{0,30}/(?:[a-zA-Z0-9_.:-]{1,100}|\*)$")
 
 class GatewayKeys:
@@ -32,6 +32,7 @@ class GatewayKeys:
     def _scope(value,*,wildcards=False):
         if not isinstance(value,str) or not ROUTE.fullmatch(value) or value.split("/")[0] not in PROVIDERS or ("*" in value and not wildcards):
             raise ValueError("invalid provider/model route")
+        if value.startswith("friday/") and value!="friday/agent":raise ValueError("Friday requires explicit friday/agent scope")
         return value
     def issue(self,name,scopes,*,per_minute=30,expires_seconds=None):
         if not isinstance(name,str) or not 1<=len(name.strip())<=80:
